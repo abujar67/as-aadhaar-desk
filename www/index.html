@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="ui-refresh.css?v=20261219-period-pages-v2" />
   <link rel="stylesheet" href="crystal.css?v=production-1" />
   <link rel="stylesheet" href="deep-crystal.css?v=production-1" />
+  <link rel="stylesheet" href="mobile-login-nav.css?v=20261220-1" />
   <script src="vendor/html2canvas.js"></script>
   <script src="vendor/jspdf.umd.min.js"></script>
 </head>
@@ -889,7 +890,7 @@
 <script src="script.js?v=crystal-production-20261220-1"></script>
 <script>
 if ('serviceWorker' in navigator) window.addEventListener('load', () => {
-  navigator.serviceWorker.register('./sw.js?v=crystal-production-1').catch(error => console.warn('Offline cache registration failed:', error.message));
+  navigator.serviceWorker.register('./sw.js?v=mobile-login-nav-1').catch(error => console.warn('Offline cache registration failed:', error.message));
 });
 </script>
 </body>
