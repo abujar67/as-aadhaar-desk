@@ -4044,6 +4044,62 @@ function handleAgentEntrySubmit(e) {
     await exportCanvas(canvas, "Associate_Summary_" + safeName + "_" + period + ".png", "png");
   }
   // ---------- Payment Tab Logic ----------
+  // Payment-only opening balance from 21 December; historical records stay intact.
+  function getPaymentPeriodStatsMap() {
+    const cutoff = "2026-12-21";
+    const result = {};
+    const dateOf = (r) => {
+      const raw = String(r?.dateKey || r?.date || r?.timestamp || r?.createdAt || "").trim();
+      if (/^\\d{4}-\\d{2}-\\d{2}/.test(raw)) return raw.slice(0, 10);
+      const m = raw.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})/);
+      if (m) return m[3] + "-" + m[2].padStart(2,"0") + "-" + m[1].padStart(2,"0");
+      const d = Date.parse(raw);
+      return Number.isFinite(d) ? new Date(d).toISOString().slice(0,10) : "";
+    };
+    const fallback = name => {
+      const k = normalizeKey(name);
+      return k === "pranab" ? 230 : (k === "munna" || k === "munna p" ? 200 : 250);
+    };
+    const ensure = (name, preferredRate) => {
+      const key = normalizeKey(name);
+      if (!key || ["xxx","yyy","zzz"].includes(key)) return null;
+      if (!result[key]) result[key] = {key, name, rate: Number(preferredRate) > 0 ? Number(preferredRate) : fallback(name),
+        totalEntries:0, rejectedCount:0, legacyCount:0, validCount:0, totalAmount:0,
+        paidAmount:0, waivedAmount:0, dueAmount:0, entries:[]};
+      return result[key];
+    };
+    const registry = readJSON(STORAGE_KEYS.AGENTS, {});
+    if (registry && typeof registry === "object") Object.entries(registry).forEach(([key, agent]) => {
+      const a = agent && typeof agent === "object" ? agent : {};
+      ensure(String(a.name || a.agentName || key), a.rate);
+    });
+    const entries = readJSON(STORAGE_KEYS.ENTRIES, []);
+    if (Array.isArray(entries)) entries.forEach(entry => {
+      if (!entry || !["agent","associate"].includes(String(entry.type || "").toLowerCase())) return;
+      if (dateOf(entry) < cutoff) return;
+      const a = ensure(String(entry.agentName || entry.associateName || "").trim());
+      if (!a) return;
+      a.totalEntries++;
+      a.entries.push(entry);
+      if (["rejected","reject"].includes(String(entry.status || "").trim().toLowerCase())) a.rejectedCount++;
+      else a.validCount++;
+    });
+    const payments = readJSON(STORAGE_KEYS.PAYMENTS, []);
+    if (Array.isArray(payments)) payments.forEach(p => {
+      if (!p || dateOf(p) < cutoff) return;
+      const key = normalizeKey(p.agentKey || p.agentName || p.associateName);
+      const a = result[key];
+      if (!a) return;
+      if (p.type === "waiver") a.waivedAmount += Number(p.waivedAmount) || 0;
+      else a.paidAmount += Number(p.amount) || 0;
+    });
+    Object.values(result).forEach(a => {
+      a.totalAmount = a.validCount * a.rate;
+      a.dueAmount = Math.max(0, a.totalAmount - a.paidAmount - a.waivedAmount);
+    });
+    return result;
+  }
+
   function renderPaymentSnapshot() {
     const key = document.getElementById("payAgentSelect").value;
     const box = document.getElementById("payAgentSnapshot");
@@ -4054,7 +4110,7 @@ function handleAgentEntrySubmit(e) {
       if (waiveAction) waiveAction.innerHTML = "";
       return;
     }
-    const statsMap = getAgentStatsMap();
+    const statsMap = getPaymentPeriodStatsMap();
     const s = statsMap[key];
     if (!s) {
       box.classList.add("hidden");
@@ -4079,7 +4135,7 @@ function handleAgentEntrySubmit(e) {
   }
 
   function renderPaymentTab() {
-    const statsMap = getAgentStatsMap();
+    const statsMap = getPaymentPeriodStatsMap();
     // Payment UI must list only currently registered Associates. Historical
     // entries/payments for deleted test Associates remain stored for audit,
     // but their names are hidden from active Payment selections and summaries.
@@ -4096,7 +4152,7 @@ function handleAgentEntrySubmit(e) {
     const totals=document.getElementById("crystalPaymentTotals");
     if(totals) totals.innerHTML='<article><span>Collected</span><strong>'+formatMoney(sorted.reduce((n,a)=>n+(Number(a.paidAmount)||0),0))+'</strong></article><article><span>Outstanding Due</span><strong>'+formatMoney(dueAssociates.reduce((n,a)=>n+(Number(a.dueAmount)||0),0))+'</strong></article>';
     select.innerHTML = `<option value="">Select</option>` +
-      dueAssociates.map((a) => `<option value="${escapeHtml(a.key)}">${escapeHtml(a.name)} — Due: ${formatMoney(a.dueAmount)}</option>`).join("");
+      sorted.map((a) => `<option value="${escapeHtml(a.key)}">${escapeHtml(a.name)} — Due: ${formatMoney(a.dueAmount)}</option>`).join("");
     if (prev && dueAssociates.some((a) => a.key === prev)) {
       select.value = prev;
     } else {
