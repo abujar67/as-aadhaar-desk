@@ -4054,9 +4054,9 @@ function handleAgentEntrySubmit(e) {
       const current = (associate.entries || []).filter((entry) => dateOf(entry) >= cutoff);
       associate.totalEntries = current.length;
       associate.rejectedCount = current.filter((entry) => ["rejected", "reject"].includes(String(entry.status || "").toLowerCase())).length;
-      associate.legacyCount = current.filter((entry) => isLegacyAssociateEntry(entry)).length;
-      associate.validCount = current.filter((entry) => !["rejected", "reject"].includes(String(entry.status || "").toLowerCase()) && !isLegacyAssociateEntry(entry)).length;
-      associate.totalAmount = associate.validCount * associate.rate;
+      associate.legacyCount = 0; // Opening balance reset: legacy flags must not zero new-date work.
+      associate.validCount = current.filter((entry) => !["rejected", "reject"].includes(String(entry.status || "").trim().toLowerCase())).length;
+      associate.totalAmount = associate.validCount * (Number(associate.rate) > 0 ? Number(associate.rate) : (normalizeKey(associate.name) === "pranab" ? 230 : normalizeKey(associate.name) === "munna" || normalizeKey(associate.name) === "munna p" ? 200 : 250));
       const matchingPayments = payments.filter((p) => dateOf(p) >= cutoff && normalizeKey(p.agentKey || p.agentName) === normalizeKey(associate.key));
       associate.paidAmount = matchingPayments.filter((p) => p.type !== "waiver").reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
       associate.waivedAmount = matchingPayments.filter((p) => p.type === "waiver").reduce((sum, p) => sum + (Number(p.waivedAmount) || 0), 0);
