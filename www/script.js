@@ -4148,6 +4148,15 @@ function handleAgentEntrySubmit(e) {
 
   function renderPaymentTab() {
     const statsMap = getPaymentStatsMap();
+    // Read-only diagnostics: distinguish empty data from date filtering or stale deployment.
+    const sourceEntries = readJSON(STORAGE_KEYS.ENTRIES, []);
+    const sourceAgents = readJSON(STORAGE_KEYS.AGENTS, {});
+    const sourceCount = Array.isArray(sourceEntries) ? sourceEntries.length : 0;
+    const agentCount = sourceAgents && typeof sourceAgents === "object" ? Object.keys(sourceAgents).length : 0;
+    const activeCount = Object.values(statsMap).filter(a => Number(a.totalEntries) > 0).length;
+    const diagnosticText = "Payment data check: Entries " + sourceCount +
+      " | Associates " + agentCount + " | New-period associates " + activeCount +
+      " | Version P-20261221-4";
     // Payment UI must list only currently registered Associates. Historical
     // entries/payments for deleted test Associates remain stored for audit,
     // but their names are hidden from active Payment selections and summaries.
@@ -4162,6 +4171,16 @@ function handleAgentEntrySubmit(e) {
     const prev = select.value;
     const dueAssociates = sorted.filter((a) => Number(a.dueAmount) > 0);
     const totals=document.getElementById("crystalPaymentTotals");
+    if (totals) {
+      let diagnostic = document.getElementById("paymentDataDiagnostic");
+      if (!diagnostic) {
+        diagnostic = document.createElement("p");
+        diagnostic.id = "paymentDataDiagnostic";
+        diagnostic.style.cssText = "font-size:12px;opacity:.85;margin:8px 0;overflow-wrap:anywhere";
+        totals.insertAdjacentElement("afterend", diagnostic);
+      }
+      diagnostic.textContent = diagnosticText;
+    }
     if(totals) totals.innerHTML='<article><span>Collected</span><strong>'+formatMoney(sorted.reduce((n,a)=>n+(Number(a.paidAmount)||0),0))+'</strong></article><article><span>Outstanding Due</span><strong>'+formatMoney(dueAssociates.reduce((n,a)=>n+(Number(a.dueAmount)||0),0))+'</strong></article>';
     select.innerHTML = `<option value="">Select</option>` +
       sorted.map((a) => `<option value="${escapeHtml(a.key)}">${escapeHtml(a.name)} — Due: ${formatMoney(a.dueAmount)}</option>`).join("");
