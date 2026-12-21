@@ -4046,20 +4046,67 @@ function handleAgentEntrySubmit(e) {
   // ---------- Payment Tab Logic ----------
   // Payment opening balance starts on 21 Dec 2026. Historical records remain untouched.
   function getPaymentStatsMap() {
+    // The opening balance is zero before 21 Dec 2026; source records are not changed.
     const cutoff = "2026-12-21";
     const stats = getAgentStatsMap();
+    const rawEntries = readJSON(STORAGE_KEYS.ENTRIES, []);
     const payments = readJSON(STORAGE_KEYS.PAYMENTS, []);
-    const dateOf = (record) => String(record.dateKey || record.date || record.timestamp || "").slice(0, 10);
+    const dateOf = (record) => {
+      const raw = String(record?.dateKey || record?.date || record?.timestamp || record?.createdAt || "").trim();
+      if (/^\\d{4}-\\d{2}-\\d{2}/.test(raw)) return raw.slice(0, 10);
+      const match = raw.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})/);
+      if (match) return match[3] + "-" + match[2].padStart(2, "0") + "-" + match[1].padStart(2, "0");
+      const parsed = Date.parse(raw);
+      return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : "";
+    };
+    const fallbackRate = (name) => {
+      const key = normalizeKey(name);
+      return key === "pranab" ? 230 : (key === "munna" || key === "munna p" ? 200 : 250);
+    };
+    // Rebuild the Payment-only period totals directly from saved entries.
+    // Do not rely on legacy settlement flags or historical due totals.
     Object.values(stats).forEach((associate) => {
-      const current = (associate.entries || []).filter((entry) => dateOf(entry) >= cutoff);
-      associate.totalEntries = current.length;
-      associate.rejectedCount = current.filter((entry) => ["rejected", "reject"].includes(String(entry.status || "").toLowerCase())).length;
-      associate.legacyCount = 0; // Opening balance reset: legacy flags must not zero new-date work.
-      associate.validCount = current.filter((entry) => !["rejected", "reject"].includes(String(entry.status || "").trim().toLowerCase())).length;
-      associate.totalAmount = associate.validCount * (Number(associate.rate) > 0 ? Number(associate.rate) : (normalizeKey(associate.name) === "pranab" ? 230 : normalizeKey(associate.name) === "munna" || normalizeKey(associate.name) === "munna p" ? 200 : 250));
-      const matchingPayments = payments.filter((p) => dateOf(p) >= cutoff && normalizeKey(p.agentKey || p.agentName) === normalizeKey(associate.key));
-      associate.paidAmount = matchingPayments.filter((p) => p.type !== "waiver").reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-      associate.waivedAmount = matchingPayments.filter((p) => p.type === "waiver").reduce((sum, p) => sum + (Number(p.waivedAmount) || 0), 0);
+      associate.totalEntries = 0;
+      associate.rejectedCount = 0;
+      associate.legacyCount = 0;
+      associate.validCount = 0;
+      associate.totalAmount = 0;
+      associate.paidAmount = 0;
+      associate.waivedAmount = 0;
+      associate.dueAmount = 0;
+    });
+    (Array.isArray(rawEntries) ? rawEntries : []).forEach((entry) => {
+      if (!entry || !["agent", "associate"].includes(String(entry.type || "").trim().toLowerCase())) return;
+      if (dateOf(entry) < cutoff) return;
+      const name = String(entry.agentName || entry.associateName || "").trim();
+      const key = normalizeKey(name);
+      if (!key || ["xxx", "yyy", "zzz"].includes(key)) return;
+      if (!stats[key]) {
+        stats[key] = { key, name, rate: fallbackRate(name), totalEntries: 0,
+          rejectedCount: 0, legacyCount: 0, validCount: 0, totalAmount: 0,
+          paidAmount: 0, waivedAmount: 0, dueAmount: 0, entries: [] };
+      }
+      const associate = stats[key];
+      associate.totalEntries++;
+      if (["rejected", "reject"].includes(String(entry.status || "").trim().toLowerCase())) {
+        associate.rejectedCount++;
+      } else {
+        associate.validCount++;
+      }
+    });
+    Object.values(stats).forEach((associate) => {
+      const rate = Number(associate.rate) > 0 ? Number(associate.rate) : fallbackRate(associate.name);
+      associate.totalAmount = associate.validCount * rate;
+    });
+    (Array.isArray(payments) ? payments : []).forEach((payment) => {
+      if (!payment || dateOf(payment) < cutoff) return;
+      const key = normalizeKey(payment.agentKey || payment.agentName || payment.associateName);
+      const associate = stats[key];
+      if (!associate) return;
+      if (payment.type === "waiver") associate.waivedAmount += Number(payment.waivedAmount) || 0;
+      else associate.paidAmount += Number(payment.amount) || 0;
+    });
+    Object.values(stats).forEach((associate) => {
       associate.dueAmount = Math.max(0, associate.totalAmount - associate.paidAmount - associate.waivedAmount);
     });
     return stats;
