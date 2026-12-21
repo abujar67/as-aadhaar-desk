@@ -4152,7 +4152,7 @@ function handleAgentEntrySubmit(e) {
     const totals=document.getElementById("crystalPaymentTotals");
     if(totals) totals.innerHTML='<article><span>Collected</span><strong>'+formatMoney(sorted.reduce((n,a)=>n+(Number(a.paidAmount)||0),0))+'</strong></article><article><span>Outstanding Due</span><strong>'+formatMoney(dueAssociates.reduce((n,a)=>n+(Number(a.dueAmount)||0),0))+'</strong></article>';
     select.innerHTML = `<option value="">Select</option>` +
-      sorted.map((a) => `<option value="${escapeHtml(a.key)}">${escapeHtml(a.name)} — Due: ${formatMoney(a.dueAmount)}</option>`).join("");
+      dueAssociates.map((a) => `<option value="${escapeHtml(a.key)}">${escapeHtml(a.name)} — Due: ${formatMoney(a.dueAmount)}</option>`).join("");
     if (prev && dueAssociates.some((a) => a.key === prev)) {
       select.value = prev;
     } else {
