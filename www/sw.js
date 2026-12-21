@@ -1,4 +1,4 @@
-const CACHE_NAME = "as-aadhaar-desk-mobile-login-nav-v1";
+const CACHE_NAME = "as-aadhaar-desk-verified-login-v28";
 const ASSETS = [
   './',
   './index.html',
@@ -8,8 +8,12 @@ const ASSETS = [
   './deep-crystal.css',
   './mobile-login-nav.css',
   './script.js',
+  './entry-scroll-fit.js',
   './manifest.json',
   './A.S.jpg',
+  './as-infotech-logo.png',
+  './icon-192.jpg',
+  './icon-512.jpg',
   './vendor/html2canvas.js',
   './vendor/jspdf.umd.min.js'
 ];
@@ -51,6 +55,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('/script.js') ||
     url.pathname.endsWith('.css') ||
     url.pathname.endsWith('/sw.js') ||
+    url.pathname.endsWith('/A.S.jpg') ||
+    url.pathname.endsWith('/as-infotech-logo.png') ||
     url.pathname.endsWith('/manifest.json') ||
     event.request.mode === 'navigate';
 

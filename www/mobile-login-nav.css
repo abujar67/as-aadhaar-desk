@@ -1,11 +1,11 @@
 /* Mobile login and equal-height staff navigation. Loaded after legacy themes. */
 html body #loginSection#loginSection{
-  width:min(100%,480px)!important;margin:clamp(12px,4vh,40px) auto!important;
-  padding:8px!important;min-width:0!important;
+  width:min(100%,640px)!important;max-width:100%!important;margin:clamp(8px,2vh,24px) auto!important;
+  padding:clamp(8px,2vw,16px)!important;min-width:0!important;box-sizing:border-box!important;
 }
 html body #loginSection#loginSection .login-card{
   width:100%!important;max-width:none!important;margin:0!important;
-  padding:clamp(18px,5vw,30px)!important;border-radius:25px!important;
+  padding:clamp(18px,5vw,40px)!important;border-radius:25px!important;box-sizing:border-box!important;
   background:linear-gradient(155deg,#fff 0%,#f3f9ff 52%,#fff 100%)!important;
   box-shadow:0 16px 34px -18px #32649b88,inset 0 2px 2px #fff!important;
 }
@@ -14,7 +14,7 @@ html body #loginSection#loginSection .login-brand{
   gap:5px!important;margin:0 0 18px!important;text-align:center!important;
 }
 html body #loginSection#loginSection .login-brand img.login-brand-logo{
-  display:block!important;width:clamp(112px,34vw,164px)!important;
+  display:block!important;width:clamp(148px,48vw,240px)!important;max-width:100%!important;flex-shrink:0!important;
   height:auto!important;aspect-ratio:1!important;object-fit:contain!important;
   padding:0!important;border-radius:24%!important;margin:0 auto 8px!important;
   border:3px solid #e3effa!important;
@@ -86,10 +86,540 @@ html body #bottomNav#bottomNav#bottomNav .nav-label{
 }
 @media(max-height:540px) and (orientation:landscape){
   html body #loginSection#loginSection{margin:4px auto!important}
-  html body #loginSection#loginSection .login-brand img.login-brand-logo{width:80px!important}
+  html body #loginSection#loginSection .login-brand img.login-brand-logo{width:clamp(120px,24vh,160px)!important}
 }
 
 /* Keep navigation and its icons on the same baseline in every state. */
 html body #bottomNav#bottomNav#bottomNav .nav-item[data-tab="entry"]{transform:none!important;translate:none!important;box-shadow:none!important}
 html body #bottomNav#bottomNav#bottomNav .nav-item.active{box-shadow:0 6px 12px #1d64b84d,inset 0 2px 1px #ffffffb3!important}
 html body #bottomNav#bottomNav#bottomNav .nav-item.active .nav-icon{transform:none!important;translate:none!important}
+
+/* Fit the PIN login card to the phone viewport. Allow scrolling when the
+   keyboard reduces the available height. */
+@media (max-width: 700px) {
+  html body .app-container.app-container:has(#loginSection:not(.hidden)) {
+    width:100%!important;max-width:none!important;height:auto!important;
+    min-height:100vh!important;min-height:100dvh!important;
+    padding:0!important;margin:0!important;display:flex!important;
+    flex-direction:column!important;box-sizing:border-box!important;
+    overflow:visible!important;
+  }
+  html body .app-container.app-container:has(#loginSection:not(.hidden)) > .app-header {
+    display:none!important;
+  }
+  html body .app-container.app-container #loginSection#loginSection.screen-section:not(.hidden) {
+    width:100%!important;max-width:none!important;height:auto!important;
+    min-height:100vh!important;min-height:100dvh!important;
+    margin:0!important;
+    padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))!important;
+    display:flex!important;align-items:center!important;justify-content:center!important;
+    box-sizing:border-box!important;overflow:visible!important;
+  }
+  html body .app-container.app-container #loginSection#loginSection.screen-section > .login-card {
+    width:min(100%,480px)!important;max-width:100%!important;
+    min-width:0!important;min-height:0!important;height:auto!important;
+    margin:0 auto!important;padding:clamp(15px,4vw,26px)!important;
+    box-sizing:border-box!important;overflow:hidden!important;
+  }
+  html body #loginSection#loginSection .login-brand {
+    display:flex!important;flex-direction:column!important;
+    align-items:center!important;justify-content:center!important;
+    width:100%!important;margin:0 0 14px!important;gap:4px!important;
+  }
+  html body #loginSection#loginSection .login-brand img.login-brand-logo {
+    width:min(48vw,26vh,210px)!important;
+    width:min(48vw,26dvh,210px)!important;
+    height:auto!important;max-width:100%!important;max-height:none!important;
+    aspect-ratio:1!important;object-fit:contain!important;
+    margin:0 auto 5px!important;align-self:center!important;
+  }
+  html body #loginSection#loginSection .login-form-panel {
+    width:100%!important;box-sizing:border-box!important;
+    margin:0!important;padding:10px!important;
+  }
+  html body #loginSection#loginSection .login-card-heading {
+    margin:0!important;padding:0 0 8px!important;
+  }
+  html body #loginSection#loginSection .login-field-row {
+    margin:8px 0!important;
+  }
+  html body #loginSection#loginSection #loginBtn {
+    margin-top:8px!important;transform:none!important;
+  }
+  html body #loginSection#loginSection .helper-note {
+    margin:9px 0!important;
+  }
+  html body #loginSection#loginSection .admin-support-card {
+    margin:8px 0 0!important;padding:10px!important;
+  }
+}
+
+/* Keep the entire login and support area inside the phone screen. */
+@media (max-width:700px) {
+  html:has(#loginSection:not(.hidden)),
+  body:has(#loginSection:not(.hidden)) {
+    height:100%!important;overflow:hidden!important;
+  }
+  html body .app-container.app-container:has(#loginSection:not(.hidden)) {
+    height:100vh!important;height:100dvh!important;min-height:0!important;
+    max-height:100dvh!important;overflow:hidden!important;padding:0!important;
+  }
+  html body .app-container.app-container #loginSection#loginSection.screen-section:not(.hidden) {
+    height:100%!important;min-height:0!important;max-height:100%!important;
+    padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))!important;
+    overflow:visible!important;box-sizing:border-box!important;
+  }
+  html body .app-container.app-container #loginSection#loginSection.screen-section > .login-card {
+    display:flex!important;flex-direction:column!important;align-items:stretch!important;
+    justify-content:center!important;gap:clamp(4px,1dvh,9px)!important;
+    padding:clamp(10px,2dvh,22px) clamp(12px,4vw,24px)!important;
+    min-height:0!important;max-height:none!important;overflow:visible!important;
+    box-sizing:border-box!important;
+  }
+  html body #loginSection#loginSection .login-brand {
+    padding:0!important;margin:0!important;gap:3px!important;
+  }
+  html body #loginSection#loginSection .login-brand img.login-brand-logo {
+    width:min(48vw,23vh,190px)!important;width:min(48vw,23dvh,190px)!important;
+    height:auto!important;margin:0 auto 3px!important;
+  }
+  html body #loginSection#loginSection .login-brand-name {
+    margin:0!important;font-size:clamp(17px,4.8vw,24px)!important;line-height:1.15!important;
+  }
+  html body #loginSection#loginSection .login-brand-tagline {
+    margin:0!important;line-height:1.2!important;font-size:clamp(9px,2.5vw,12px)!important;
+  }
+  html body #loginSection#loginSection .login-form-panel {
+    padding:clamp(6px,1.2dvh,12px)!important;margin:0!important;
+    box-sizing:border-box!important;
+  }
+  html body #loginSection#loginSection .login-card-heading {
+    padding:0 0 4px!important;margin:0!important;
+  }
+  html body #loginSection#loginSection .login-card-heading h2 {
+    margin:3px 0!important;font-size:clamp(18px,5vw,24px)!important;line-height:1.15!important;
+  }
+  html body #loginSection#loginSection .login-card-heading .subtitle {
+    margin:2px 0!important;line-height:1.2!important;
+  }
+  html body #loginSection#loginSection .login-field-row {
+    margin:5px 0!important;min-height:44px!important;padding:3px 8px!important;
+  }
+  html body #loginSection#loginSection #loginPin {min-height:38px!important;height:38px!important}
+  html body #loginSection#loginSection #loginBtn {
+    margin:3px 0 0!important;min-height:44px!important;transform:none!important;
+  }
+  html body #loginSection#loginSection .helper-note {
+    margin:0!important;font-size:11px!important;line-height:1.25!important;
+  }
+  html body #loginSection#loginSection .admin-support-card {
+    display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+    gap:5px 6px!important;align-items:center!important;
+    margin:0!important;padding:8px!important;min-width:0!important;
+    box-sizing:border-box!important;overflow:visible!important;
+  }
+  html body #loginSection#loginSection .admin-support-title,
+  html body #loginSection#loginSection .admin-founder-name {
+    margin:0!important;min-width:0!important;line-height:1.2!important;
+    text-align:center!important;justify-content:center!important;
+  }
+  html body #loginSection#loginSection .admin-founder-name svg {
+    width:16px!important;height:16px!important;flex-shrink:0!important;
+  }
+  html body #loginSection#loginSection .admin-support-card .admin-whatsapp-link {
+    grid-column:1 / -1!important;width:100%!important;min-height:42px!important;
+    padding:5px!important;box-sizing:border-box!important;margin:0!important;
+  }
+}
+@media (max-width:700px) and (max-height:560px) {
+  html body #loginSection#loginSection .login-brand img.login-brand-logo {
+    width:min(44vw,20dvh,140px)!important;
+  }
+  html body .app-container.app-container #loginSection#loginSection.screen-section > .login-card {
+    padding:8px 12px!important;gap:4px!important;
+  }
+}
+
+@media (max-width:700px) and (max-height:480px) and (orientation:portrait) {
+  html body #loginSection#loginSection .login-brand img.login-brand-logo {
+    width:min(34vw,17dvh,90px)!important;
+  }
+  html body .app-container.app-container #loginSection#loginSection.screen-section > .login-card {
+    gap:3px!important;padding:6px 10px!important;
+  }
+  html body #loginSection#loginSection .login-form-panel {padding:4px!important}
+}
+@media (max-width:700px) and (max-height:440px) and (orientation:landscape) {
+  html body .app-container.app-container #loginSection#loginSection.screen-section > .login-card {
+    width:min(100%,650px)!important;display:grid!important;
+    grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr)!important;
+    gap:5px 12px!important;align-items:center!important;padding:8px 12px!important;
+  }
+  html body #loginSection#loginSection .login-brand {grid-column:1;grid-row:1}
+  html body #loginSection#loginSection .login-brand img.login-brand-logo {
+    width:min(24dvh,100px)!important;
+  }
+  html body #loginSection#loginSection .login-form-panel {grid-column:2;grid-row:1 / 3}
+  html body #loginSection#loginSection .helper-note {grid-column:2;grid-row:3}
+  html body #loginSection#loginSection .admin-support-card {grid-column:1;grid-row:2}
+}
+
+/* Entry navigation and form share the available phone height. */
+@media (max-width:700px) {
+  html body .app-container.app-container:has(#tabEntry:not(.hidden)) {
+    height:100vh!important;height:100dvh!important;min-height:0!important;
+    max-height:100dvh!important;display:flex!important;flex-direction:column!important;
+    padding:0 0 calc(66px + max(6px,env(safe-area-inset-bottom)))!important;
+    overflow:hidden!important;box-sizing:border-box!important;
+  }
+  html body .app-container.app-container:has(#tabEntry:not(.hidden)) > .app-header {
+    position:relative!important;top:auto!important;left:auto!important;right:auto!important;
+    flex:0 0 auto!important;margin:4px 8px!important;
+  }
+  html body #mainApp#mainApp:has(#tabEntry:not(.hidden)) {
+    position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;
+    transform:none!important;flex:1 1 0!important;min-height:0!important;
+    width:100%!important;height:auto!important;max-height:none!important;
+    padding:6px 10px!important;margin:0!important;overflow-x:hidden!important;overflow-y:auto!important;
+    box-sizing:border-box!important;
+  }
+  html body #mainApp#mainApp #tabEntry#tabEntry:not(.hidden) {
+    display:flex!important;flex-direction:column!important;gap:8px!important;
+    height:auto!important;min-height:0!important;max-height:none!important;
+    padding:0!important;margin:0!important;overflow:visible!important;
+  }
+  html body #mainApp#mainApp #tabEntry#tabEntry .entry-type-picker:has(~ .entry-form:not(.hidden)) {
+    width:100%!important;max-width:none!important;padding:5px!important;margin:0!important;
+    border-radius:15px!important;box-sizing:border-box!important;
+  }
+  html body #mainApp#mainApp #tabEntry#tabEntry .entry-type-picker:has(~ .entry-form:not(.hidden)) .entry-picker-heading,
+  html body #mainApp#mainApp #tabEntry#tabEntry .entry-type-picker:has(~ .entry-form:not(.hidden)) :is(.entry-type-note,.entry-type-arrow) {
+    display:none!important;
+  }
+  html body #mainApp#mainApp #tabEntry#tabEntry .entry-type-picker:has(~ .entry-form:not(.hidden)) .entry-type-grid {
+    display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px!important;
+  }
+  html body #mainApp#mainApp #tabEntry#tabEntry .entry-type-picker:has(~ .entry-form:not(.hidden)) .entry-type-card {
+    min-width:0!important;min-height:70px!important;height:auto!important;
+    padding:5px 2px!important;display:flex!important;flex-direction:column!important;
+    align-items:center!important;justify-content:center!important;gap:3px!important;
+    text-align:center!important;border-radius:12px!important;transform:none!important;
+  }
+  html body #mainApp#mainApp #tabEntry#tabEntry .entry-type-card .entry-type-icon {
+    width:36px!important;height:36px!important;flex:0 0 36px!important;
+  }
+  html body #mainApp#mainApp #tabEntry#tabEntry .entry-type-card .entry-type-icon svg {
+    width:23px!important;height:23px!important;
+  }
+  html body #mainApp#mainApp #tabEntry#tabEntry .entry-type-card .entry-type-name {
+    font-size:.87rem!important;line-height:1.2!important;
+  }
+  html body #mainApp#mainApp #tabEntry#tabEntry .entry-form:not(.hidden) {
+    margin:0!important;box-sizing:border-box!important;flex:0 0 auto!important;
+  }
+  html body #mainApp#mainApp:has(#tabEntry:not(.hidden)) > .desk-sync-footer:not(.hidden) {
+    flex:0 0 auto!important;margin:6px 0 0!important;
+  }
+  html.entry-screen-fits body #mainApp#mainApp:has(#tabEntry:not(.hidden)) {
+    overflow-y:hidden!important;
+  }
+}
+
+/* Login support: keep the name and WhatsApp contact fully visible. */
+html body #loginSection#loginSection .login-card {
+  background:linear-gradient(150deg,#ffffffee 0%,#e8f4ffeb 48%,#ffffffed 72%,#d8eaffee 100%)!important;
+  border:1px solid #b9d7f2!important;
+  box-shadow:0 20px 34px -18px #285b9690,0 6px 12px #315d932e,inset 0 2px 2px #fff,inset 0 -3px 5px #8bbce13b!important;
+}
+html body #loginSection#loginSection .admin-support-card {
+  display:flex!important;flex-direction:column!important;align-items:center!important;
+  gap:7px!important;padding:9px 10px!important;min-width:0!important;
+  background:linear-gradient(145deg,#fff 0%,#e7f3ff 50%,#fff 100%)!important;
+  border:1px solid #c0d9ef!important;
+  box-shadow:0 7px 13px -8px #315d9370,inset 0 2px 2px #fff!important;
+}
+html body #loginSection#loginSection .admin-support-card .admin-support-title {display:none!important}
+html body #loginSection#loginSection .admin-support-card .admin-founder-name {
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  flex-wrap:nowrap!important;white-space:nowrap!important;gap:7px!important;
+  width:100%!important;margin:0!important;line-height:1.3!important;
+}
+html body #loginSection#loginSection .admin-founder-name svg {
+  display:block!important;width:21px!important;height:21px!important;flex:0 0 21px!important;
+  stroke:#a47728!important;fill:none!important;
+}
+html body #loginSection#loginSection .admin-support-card .admin-whatsapp-link {
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  white-space:nowrap!important;gap:8px!important;min-height:42px!important;
+  width:100%!important;margin:0!important;box-sizing:border-box!important;
+}
+html body #loginSection#loginSection .admin-whatsapp-link::after {content:none!important;display:none!important}
+html body #loginSection#loginSection .admin-whatsapp-link svg {
+  width:22px!important;height:22px!important;flex:0 0 22px!important;
+}
+@media(max-width:700px) {
+  html body .app-container.app-container:has(#tabEntry:not(.hidden)) .entry-type-picker .entry-type-card[data-entry-type="agent"] {
+    min-width:0!important;
+  }
+  body.keyboard-open .app-container.app-container:has(#tabEntry:not(.hidden)) {
+    padding-bottom:0!important;
+  }
+}
+
+/* Desk BGL view: larger totals and a chart occupying the remaining height. */
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskBglCards .crystal-kpi {
+  min-height:84px!important;padding:10px 9px!important;gap:9px!important;
+  border-radius:17px!important;box-sizing:border-box!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskBglCards .crystal-kpi-icon {
+  flex:0 0 40px!important;width:40px!important;height:42px!important;border-radius:13px!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskBglCards .crystal-kpi-icon svg {
+  width:25px!important;height:25px!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskBglCards .crystal-kpi-copy span {
+  font-size:12px!important;line-height:1.2!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskBglCards .crystal-kpi-copy strong {
+  font-size:18px!important;line-height:1.15!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskDailyBglAmountChart {
+  margin-top:16px!important;height:clamp(160px,30vh,300px)!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-bgl-combined-scroll {
+  height:100%!important;width:100%!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-bgl-combined-scroll svg {
+  width:100%!important;height:100%!important;max-height:none!important;display:block!important;
+}
+@media(max-width:700px) {
+  html body:has(#tabDashboard:not(.hidden)) #mainApp#mainApp:has(.desk-daily-bgl-section:not(.hidden)) {
+    overflow:hidden!important;overscroll-behavior:none!important;box-sizing:border-box!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden):has(.desk-daily-bgl-section:not(.hidden)) {
+    display:flex!important;flex-direction:column!important;
+    height:100%!important;min-height:0!important;max-height:none!important;
+    box-sizing:border-box!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-date-toolbar {
+    flex:0 0 auto!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-daily-bgl-section:not(.hidden) {
+    flex:1 1 0!important;flex-direction:column!important;min-height:0!important;
+    padding:6px 5px 10px!important;box-sizing:border-box!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskBglCards {
+    flex:0 0 auto!important;gap:8px!important;padding:4px 0!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskBglCards .crystal-kpi {
+    min-height:clamp(62px,10.5dvh,96px)!important;padding:7px!important;gap:7px!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskBglCards .crystal-kpi-icon {
+    flex:0 0 34px!important;width:34px!important;height:37px!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskBglCards .crystal-kpi-icon svg {
+    width:21px!important;height:21px!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskBglCards .crystal-kpi-copy span {
+    font-size:11px!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-chart-legend {
+    flex:0 0 auto!important;margin:10px 0 0!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskDailyBglAmountChart {
+    flex:1 1 0!important;height:auto!important;min-height:0!important;
+    margin-top:clamp(10px,2dvh,20px)!important;
+  }
+}
+
+/* Center the four Desk report headings on a clear, raised glass surface. */
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden)
+:is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report,.desk-daily-bgl-section) > .desk-section-heading {
+  position:relative!important;display:flex!important;align-items:center!important;justify-content:center!important;
+  width:100%!important;min-height:38px!important;box-sizing:border-box!important;
+  padding:6px 12px!important;margin:0 0 8px!important;flex:0 0 auto!important;
+  border:1px solid #a9c9e9!important;border-radius:12px!important;
+  background:linear-gradient(155deg,#ffffff 0%,#f5fbff 25%,#d9ebff 48%,#c5dfff 51%,#edf6ff 76%,#ffffff 100%)!important;
+  box-shadow:0 8px 13px -8px #225c9b99,0 3px 5px #416e9826,inset 0 2px 2px #fff,inset 0 -3px 4px #8dbce34d!important;
+  -webkit-backdrop-filter:blur(8px) saturate(130%)!important;
+  backdrop-filter:blur(8px) saturate(130%)!important;
+  color:#12375f!important;-webkit-text-fill-color:#12375f!important;
+  text-align:center!important;font-size:14px!important;font-weight:850!important;
+  line-height:1.2!important;letter-spacing:.055em!important;
+  text-shadow:0 1px 1px #fff!important;
+}
+@media(max-width:700px) {
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden)
+  :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report,.desk-daily-bgl-section) > .desk-section-heading {
+    min-height:32px!important;padding:5px 7px!important;margin:0 0 5px!important;
+    font-size:clamp(12px,3.4vw,14px)!important;letter-spacing:.035em!important;
+  }
+}
+
+/* Keep the BGL plot visible even when the mobile flex container has no
+   definite height. The chart must never collapse to a zero-height row. */
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-daily-bgl-section:not(.hidden) #deskDailyBglAmountChart {
+  display:block!important;position:relative!important;flex:0 0 auto!important;
+  height:clamp(160px,30vh,300px)!important;min-height:160px!important;
+  width:100%!important;min-width:0!important;box-sizing:border-box!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskDailyBglAmountChart .desk-bgl-combined-scroll {
+  display:block!important;height:100%!important;min-height:0!important;overflow:hidden!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskDailyBglAmountChart svg {
+  display:block!important;width:100%!important;height:100%!important;max-height:none!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) #deskDailyBglAmountChart .desk-bgl-empty {
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  height:100%!important;min-height:0!important;box-sizing:border-box!important;
+}
+@media(max-width:700px) {
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-daily-bgl-section:not(.hidden) {
+    flex:0 0 auto!important;min-height:0!important;height:auto!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-daily-bgl-section:not(.hidden) #deskDailyBglAmountChart {
+    height:clamp(120px,calc(100dvh - 420px),260px)!important;
+    min-height:120px!important;margin-top:clamp(8px,1.5dvh,16px)!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden):has(.desk-daily-bgl-section:not(.hidden)) {
+    height:auto!important;min-height:100%!important;
+  }
+}
+
+/* BGL plot sits 60px above its original mobile position. */
+@media(max-width:700px) {
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden):has(.desk-daily-bgl-section:not(.hidden)) {
+    display:flex!important;flex-direction:column!important;
+    height:100%!important;min-height:0!important;max-height:100%!important;
+    box-sizing:border-box!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-daily-bgl-section:not(.hidden) {
+    flex:1 1 0!important;flex-direction:column!important;min-height:0!important;
+    height:auto!important;box-sizing:border-box!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-daily-bgl-section:not(.hidden) > :is(.desk-section-heading,#deskBglCards,.desk-chart-legend) {
+    flex:0 0 auto!important;
+  }
+  html body #mainApp#mainApp #tabDashboard#tabDashboard:not(.hidden) .desk-daily-bgl-section:not(.hidden) #deskDailyBglAmountChart {
+    flex:0 1 auto!important;min-height:0!important;
+    height:clamp(120px,calc(100dvh - 420px),260px)!important;
+    margin-top:calc(clamp(8px,1.5dvh,16px) - 60px)!important;
+  }
+}
+
+/* Payment sections stay on one line at every phone width. */
+html body #mainApp#mainApp #tabPayment#tabPayment #paymentSectionTabs {
+  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  grid-auto-flow:column!important;gap:6px!important;width:100%!important;
+  box-sizing:border-box!important;padding:5px!important;align-items:stretch!important;
+  border:1px solid #c2d9ef!important;border-radius:15px!important;
+  background:linear-gradient(145deg,#fff,#e6f2ff 52%,#fff)!important;
+  box-shadow:inset 0 2px 2px #fff,0 5px 10px -7px #315d9380!important;
+}
+html body #mainApp#mainApp #tabPayment#tabPayment #paymentSectionTabs .payment-section-tab {
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  width:100%!important;min-width:0!important;min-height:40px!important;
+  padding:6px 2px!important;margin:0!important;white-space:nowrap!important;
+  font-size:clamp(11px,3.4vw,15px)!important;font-weight:800!important;line-height:1.2!important;
+  border-radius:11px!important;transform:none!important;box-sizing:border-box!important;
+}
+
+/* Hidden dashboard must stay hidden when another tab is open. */
+html body #mainApp#mainApp #tabDashboard#tabDashboard.hidden {
+  display:none!important;
+}
+
+
+/* Signed-in header with an illuminated logo. */
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header {
+  overflow:visible!important;gap:10px!important;align-items:center!important;
+  padding:5px 12px 5px 10px!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header .brand-wrap {
+  position:static!important;min-width:0!important;flex:1 1 auto!important;
+  padding-left:72px!important;gap:0!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header .brand-action {
+  position:absolute!important;left:8px!important;top:50%!important;
+  transform:translateY(-50%)!important;width:66px!important;height:66px!important;
+  padding:3px!important;border-radius:17px!important;overflow:visible!important;
+  background:linear-gradient(145deg,#fff,#e2f4ff 48%,#d1e9ff)!important;
+  border:1px solid #b6e0ff!important;
+  box-shadow:0 0 16px #86cfffaa,0 5px 12px #102d5870,inset 0 2px 2px #fff!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header .brand-logo {
+  display:block!important;width:100%!important;height:100%!important;
+  object-fit:contain!important;border:0!important;border-radius:13px!important;
+  background:#fff!important;box-shadow:none!important;
+  filter:brightness(1.16) contrast(1.06) saturate(1.2)!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header .brand-text {
+  min-width:0!important;overflow:hidden!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header .brand-text :is(h1,p) {
+  overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+}
+
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header #staffProfile:not(.hidden) {
+  display:flex!important;align-items:center!important;position:relative!important;
+  flex:0 1 auto!important;min-width:0!important;max-width:36%!important;
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  padding:0!important;overflow:visible!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header #operatorLogoutAction {
+  display:flex!important;flex-direction:column!important;align-items:center!important;
+  justify-content:center!important;gap:0!important;width:auto!important;height:auto!important;
+  min-width:0!important;min-height:43px!important;padding:5px 12px!important;
+  border-radius:12px!important;color:#fff!important;cursor:pointer!important;
+  background:linear-gradient(145deg,#ffffff35,#81c4ff24 48%,#093c823d)!important;
+  border:1px solid #b6e3ff9c!important;
+  box-shadow:0 4px 9px #12386250,inset 0 1px 1px #ffffff80!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header #operatorLogoutAction .staff-profile-copy {
+  display:flex!important;flex-direction:column!important;align-items:center!important;
+  gap:1px!important;min-width:0!important;max-width:125px!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header #operatorName {
+  display:block!important;max-width:100%!important;overflow:hidden!important;
+  text-overflow:ellipsis!important;white-space:nowrap!important;
+  color:#d58aff!important;text-shadow:0 0 8px #b63dff99!important;font-size:15px!important;line-height:1.15!important;font-weight:800!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header #operatorLogoutAction .header-logout-label {
+  display:block!important;color:#ff535f!important;text-shadow:0 1px 1px #70212b80!important;font-size:10px!important;
+  line-height:1.2!important;font-weight:650!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header #operatorLogoutAction :is(.operator-photo,.staff-avatar-initials,.staff-profile-role),
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header #accountMenu .account-menu-user {
+  display:none!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header #accountMenu:not(.hidden) {
+  display:block!important;position:absolute!important;right:0!important;top:calc(100% + 6px)!important;
+  min-width:110px!important;z-index:1100!important;padding:5px!important;
+}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header #accountMenu.hidden {display:none!important}
+html body .app-container:has(#staffProfile:not(.hidden)) .app-header #accountMenuLogout {
+  display:block!important;width:100%!important;padding:9px 12px!important;
+  border-radius:8px!important;background:#b52d43!important;color:#fff!important;
+}
+@media(max-width:520px) {
+  html body .app-container:has(#staffProfile:not(.hidden)) .app-header {
+    padding:4px 7px!important;gap:5px!important;min-height:60px!important;
+  }
+  html body .app-container:has(#staffProfile:not(.hidden)) .app-header .brand-action {
+    left:5px!important;width:55px!important;height:55px!important;border-radius:14px!important;
+  }
+  html body .app-container:has(#staffProfile:not(.hidden)) .app-header .brand-wrap {padding-left:57px!important}
+  html body .app-container:has(#staffProfile:not(.hidden)) .app-header .brand-text h1 {
+    font-size:clamp(11px,3.2vw,16px)!important;line-height:1.15!important;
+  }
+  html body .app-container:has(#staffProfile:not(.hidden)) .app-header .brand-text p {
+    font-size:9px!important;max-width:100%!important;
+  }
+  html body .app-container:has(#staffProfile:not(.hidden)) .app-header #operatorLogoutAction {
+    padding:5px 8px!important;min-height:38px!important;
+  }
+  html body .app-container:has(#staffProfile:not(.hidden)) .app-header #operatorLogoutAction .staff-profile-copy {
+    max-width:clamp(52px,19vw,95px)!important;
+  }
+  html body .app-container:has(#staffProfile:not(.hidden)) .app-header #operatorName {font-size:13px!important}
+}

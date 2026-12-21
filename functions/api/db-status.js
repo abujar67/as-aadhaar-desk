@@ -13,13 +13,13 @@ export async function onRequestGet({ env }) {
   }
   try {
     const result = await env.DB.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('app_state','sync_queue','sync_logs','migration_logs','app_records','app_sessions','app_login_attempts','app_audit_log','app_migration_state') ORDER BY name"
+      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('app_state','sync_queue','sync_logs','migration_logs','app_records','app_sessions','app_login_attempts','app_audit_log','app_migration_state','app_auth_credentials','app_auth_login_attempts') ORDER BY name"
     ).all();
     return new Response(JSON.stringify({
       success: true,
       database: "connected",
       schema: result.results.map(row => row.name),
-      requiredForNextStep: ["app_records","app_sessions","app_login_attempts","app_audit_log","app_migration_state"]
+      requiredForNextStep: ["app_records","app_sessions","app_login_attempts","app_audit_log","app_migration_state","app_auth_credentials","app_auth_login_attempts"]
     }), { status: 200, headers });
   } catch (_error) {
     return new Response(JSON.stringify({ success: false, message: "Could not inspect D1 schema." }), { status: 503, headers });

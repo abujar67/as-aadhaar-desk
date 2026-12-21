@@ -29,7 +29,7 @@
     SYNCED_ENTRY_IDS: "as_synced_entry_ids"
   };
 
-  const APPS_SCRIPT_URL = "/api/app-api";
+  const D1_API_URL = "/api/app-api";
   const CLOUD_SESSION_KEY = "as_cloud_session";
 
   // ---------- Storage Helpers ----------
@@ -42,6 +42,7 @@
     }
   }
   const CLOUD_SYNC_PENDING_KEY = "as_cloud_sync_pending";
+  const LOGIN_SNAPSHOT_KEY = "as_verified_login_snapshot_v1";
   const CLOUD_SYNC_DATA_KEYS = new Set([
     STORAGE_KEYS.STAFF, STORAGE_KEYS.ENTRIES, STORAGE_KEYS.AGENTS,
     STORAGE_KEYS.PAYMENTS, STORAGE_KEYS.SALARY_PAYMENTS, STORAGE_KEYS.ATTENDANCE,
@@ -52,8 +53,20 @@
   let applyingCloudData = false;
 
   function writeJSON(key, value) {
+    if (CLOUD_SYNC_DATA_KEYS.has(key)) localStorage.removeItem(LOGIN_SNAPSHOT_KEY);
     localStorage.setItem(key, JSON.stringify(value));
     if (CLOUD_SYNC_DATA_KEYS.has(key) && !applyingCloudData) queueCloudAutoSync();
+  }
+
+  const CLOUD_RETRY_AT_KEY = "as_cloud_sync_retry_at";
+  const CLOUD_RETRY_COUNT_KEY = "as_cloud_sync_retry_count";
+  function cloudRetryDelay(error) {
+    const message = String(error?.message || error || "").toLowerCase();
+    const quota = /quota|limit exceeded|too many requests|429|d1.*(read|write)/.test(message);
+    const count = Math.min(8, Number(localStorage.getItem(CLOUD_RETRY_COUNT_KEY) || 0) + 1);
+    localStorage.setItem(CLOUD_RETRY_COUNT_KEY, String(count));
+    // Avoid hammering D1 after a daily quota or service failure.
+    return quota ? 15 * 60000 : Math.min(15 * 60000, 15000 * Math.pow(2, count - 1));
   }
 
   function queueCloudAutoSync(delay = 1400) {
@@ -61,28 +74,37 @@
     localStorage.setItem(CLOUD_SYNC_PENDING_KEY, "1");
     renderAdminCloudSyncStatus();
     if (!navigator.onLine) return;
+    const wait = Math.max(delay, Number(localStorage.getItem(CLOUD_RETRY_AT_KEY) || 0) - Date.now(), 0);
     if (cloudAutoSyncTimer) window.clearTimeout(cloudAutoSyncTimer);
     cloudAutoSyncTimer = window.setTimeout(() => {
       cloudAutoSyncTimer = null;
       runCloudAutoSync();
-    }, delay);
+    }, wait);
   }
 
   async function runCloudAutoSync() {
-    if (cloudAutoSyncInFlight || !localStorage.getItem(CLOUD_SYNC_PENDING_KEY)) return;
+    if (cloudAutoSyncInFlight || localStorage.getItem(CLOUD_SYNC_PENDING_KEY) !== "1") return;
     if (!navigator.onLine || !sessionStorage.getItem(CLOUD_SESSION_KEY)) return;
+    const retryAt = Number(localStorage.getItem(CLOUD_RETRY_AT_KEY) || 0);
+    if (retryAt > Date.now()) { queueCloudAutoSync(retryAt - Date.now()); return; }
     cloudAutoSyncInFlight = true;
     try {
       await syncAppData({ silent: true });
       localStorage.removeItem(CLOUD_SYNC_PENDING_KEY);
+      localStorage.removeItem(CLOUD_RETRY_AT_KEY);
+      localStorage.removeItem(CLOUD_RETRY_COUNT_KEY);
       renderAdminCloudSyncStatus();
     } catch (error) {
       console.warn("Automatic cloud sync is pending:", error);
       localStorage.setItem(CLOUD_SYNC_PENDING_KEY, "1");
+      const delay = cloudRetryDelay(error);
+      localStorage.setItem(CLOUD_RETRY_AT_KEY, String(Date.now() + delay));
       renderAdminCloudSyncStatus();
     } finally {
       cloudAutoSyncInFlight = false;
     }
+    if (localStorage.getItem(CLOUD_SYNC_PENDING_KEY) === "1" && navigator.onLine &&
+        sessionStorage.getItem(CLOUD_SESSION_KEY)) queueCloudAutoSync(1000);
   }
 
   const PERFORMANCE_STORAGE_KEY = "as_performance_metrics_v1";
@@ -179,12 +201,13 @@
     add("Local Data Cache",parseIssues?"WARN":"PASS",checkedKeys+" storage categories checked; "+parseIssues+" invalid JSON value(s).");
     const errors=readPerfList(PERFORMANCE_ERROR_KEY,30);
     add("Browser Error Log",errors.length?"WARN":"PASS",errors.length?errors.length+" captured browser error(s) in local history.":"No captured browser errors in local history.");
-    let storageDetail="Browser storage estimate unavailable.",storageStatus="PENDING";
+    let storageDetail="Browser storage estimate unavailable.",storageStatus="PENDING",usagePercent=null;
     try{
       if(navigator.storage&&navigator.storage.estimate){
         const est=await navigator.storage.estimate();
         const used=est.usage||0,quota=est.quota||0,ratio=quota?used/quota:0;
-        storageStatus=ratio>.9?"WARN":"PASS";
+        usagePercent=quota?Math.min(100,Math.ceil(ratio*100)):null;
+        storageStatus=usagePercent===null?"PENDING":usagePercent>=70?"WARN":"PASS";
         storageDetail="Browser storage used "+(used/1048576).toFixed(2)+" MB of "+(quota/1048576).toFixed(1)+" MB.";
       }
     }catch(_e){storageStatus="WARN";storageDetail="Could not read browser storage estimate.";}
@@ -193,62 +216,143 @@
     overall.className="system-health-overall "+(bad?"health-warn":pending?"health-pending":"health-good");
     overall.textContent=bad?"ATTENTION REQUIRED · "+bad+" item(s)":pending?"PARTIAL REPORT · "+pending+" check(s) pending":"SYSTEM CHECK LOOKS GOOD";
     checks.innerHTML=rows.map(x=>'<div class="system-health-row"><span><strong>'+escapeHtml(x.name)+'</strong><small>'+escapeHtml(x.detail)+'</small></span><b class="'+(x.status==="PASS"?"is-good":x.status==="WARN"?"is-error":"health-pending-text")+'">'+x.status+'</b></div>').join("");
+    const usageColor=p=>p<=40?"#16a34a":p<=69?"#2563eb":p<=89?"#eab308":"#dc2626";
+    checks.insertAdjacentHTML("beforeend",'<div id="providerUsageMonitor" class="system-health-row" style="display:block">Cloudflare usage: checking…</div>');
+    const usageHost=document.getElementById("providerUsageMonitor");
+    try{
+      const res=await fetch("/api/usage-monitor",{method:"POST",headers:{Authorization:"Bearer "+sessionStorage.getItem(CLOUD_SESSION_KEY)}});
+      const usage=await res.json();
+      if(!res.ok||!usage.success)throw new Error("Unavailable");
+      if(!usage.configured)usageHost.textContent="Cloudflare usage: API credentials not configured.";
+      else usageHost.innerHTML='<strong>Cloudflare · Account-wide UTC day</strong>'+usage.metrics.map(m=>{const p=m.limit>0?Math.ceil(100*m.used/m.limit):0;const status=p>=90?'CRITICAL WARNING':p>=70?'WARNING':'';return '<div style="margin:10px 0"><small>'+escapeHtml(m.name)+'</small><strong style="display:block;color:'+usageColor(p)+'">'+Number(m.used).toLocaleString()+' / '+Number(m.limit).toLocaleString()+' · '+p+'%</strong>'+(status?'<strong role="alert" style="display:block;color:'+usageColor(p)+'">'+status+(p>=90?' · D1 limit nearly exhausted. Entry may remain Pending Cloud Sync.':' · Monitor remaining quota.')+'</strong>':'')+'<div style="height:8px;background:#555;border-radius:8px;overflow:hidden"><div style="height:100%;width:'+Math.min(100,p)+'%;background:'+usageColor(p)+'"></div></div></div>';}).join("")+(usage.unavailable||[]).map(s=>'<small style="display:block">'+escapeHtml(s)+'</small>').join('')+'<small>Provider analytics may be delayed.</small>';
+    }catch{usageHost.textContent="Cloudflare usage unavailable; check configuration.";}
     if(stamp)stamp.textContent="Generated: "+new Date().toLocaleString()+" · Device-side diagnostics only.";
   }
   // Extra monitor panels are rendered alongside the core measurements.
+  function snapshotScope(profile) {
+    return JSON.stringify([profile?.role || "", profile?.id || "", profile?.bankName || "", profile?.branchName || ""]);
+  }
+
+  function snapshotIsCurrent(profile, revision) {
+    if (!revision || localStorage.getItem(CLOUD_SYNC_PENDING_KEY) === "1") return false;
+    const saved = readJSON(LOGIN_SNAPSHOT_KEY, null);
+    return !!saved && saved.scope === snapshotScope(profile) && saved.revision === revision &&
+      Array.isArray(readJSON(STORAGE_KEYS.STAFF, null)) &&
+      Array.isArray(readJSON(STORAGE_KEYS.ENTRIES, null)) &&
+      Array.isArray(readJSON(STORAGE_KEYS.PAYMENTS, null)) &&
+      !!readJSON(STORAGE_KEYS.AGENTS, null);
+  }
+
+  function rememberVerifiedSnapshot(profile, revision, remote, merged) {
+    if (!revision || localStorage.getItem(CLOUD_SYNC_PENDING_KEY) === "1") return;
+    function canonical(value) {
+      if (Array.isArray(value)) return value.map(canonical);
+      if (value && typeof value === "object") return Object.fromEntries(
+        Object.keys(value).sort().map(key => [key, canonical(value[key])])
+      );
+      return value;
+    }
+    const stable = value => JSON.stringify(canonical(value));
+    const rows = list => (Array.isArray(list) ? list : []).map(stable).sort();
+    const names = ["staff","entries","payments"];
+    if (profile.role === "ADMIN") names.push("salaryPayments","attendance","investments","weeklyFundEvents","weeklyClosings");
+    if (names.some(name => stable(rows(remote[name])) !== stable(rows(merged[name])))) return;
+    if (stable(remote.agents || {}) !== stable(merged.agents || {})) return;
+    localStorage.setItem(LOGIN_SNAPSHOT_KEY, JSON.stringify({ scope: snapshotScope(profile), revision }));
+  }
+
+  async function getSnapshotRevision() {
+    try {
+      const result = await callCloudApi("dataRevision", {});
+      return typeof result.revision === "string" ? result.revision : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function loadCloudPages() {
+    const names = ["staff","entries","agents","payments","salaryPayments","attendance","investments","weeklyFundEvents","weeklyClosings","dailyClosings"];
+    const data = { version: 3, syncedAt: new Date().toISOString() };
+    let index = 0;
+    async function readPages(name, range = "") {
+      const list = [];
+      let after = "";
+      do {
+        const page = await callCloudApi("loadPage", { collection: name, after, ...(range ? { range } : {}) });
+        if (!Array.isArray(page.rows)) throw new Error("Invalid D1 data page.");
+        list.push(...page.rows);
+        if (page.next && page.next === after) throw new Error("D1 pagination did not advance.");
+        after = page.next || "";
+      } while (after);
+      return list;
+    }
+    async function worker() {
+      while (index < names.length) {
+        const name = names[index++];
+        let list;
+        if (name === "entries") {
+          const plan = await callCloudApi("loadPagePlan", {});
+          if (!Array.isArray(plan.ranges) || !plan.ranges.length) throw new Error("Invalid D1 page plan.");
+          list = (await Promise.all(plan.ranges.map(range => readPages(name, range)))).flat();
+        } else {
+          list = await readPages(name);
+        }
+        if (name === "agents") {
+          data.agents = {};
+          for (const row of list) {
+            const value = { ...row.value };
+            const key = String(value.id || row.id);
+            delete value.id;
+            data.agents[key] = value;
+          }
+        } else data[name] = list.map(row => row.value);
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker(), worker()]);
+    return data;
+  }
+
   async function callCloudApi(action, data, credentials = {}) {
+    if (action === "load" || action === "adminLoad") {
+      return { success: true, data: await loadCloudPages() };
+    }
     const sessionToken = sessionStorage.getItem(CLOUD_SESSION_KEY);
-    if (action !== "login" && action !== "adminSync" && action !== "adminLoad" && !sessionToken) {
-      throw new Error("Please log in again to sync shared data.");
+    if (action !== "login" && action !== "logout" && !sessionToken) {
+      throw new Error("Please log in again to access shared data.");
     }
     const apiStartedAt = performance.now();
     let response;
     try {
-      response = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action,
-        sessionToken,
-        userAgent: navigator.userAgent,
-        adminPin: credentials.adminPin,
-        data,
-        mobileNumber: credentials.mobileNumber,
-        staffId: credentials.staffId,
-        pin: credentials.pin,
-        role: credentials.role
-      })
+      response = await fetch(D1_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(sessionToken ? { "Authorization": "Bearer " + sessionToken } : {})
+        },
+        body: JSON.stringify({
+          action,
+          sessionToken,
+          data,
+          ...(action === "login" ? { pin: credentials.pin } : {})
+        })
       });
       savePerformanceRecord(action, performance.now() - apiStartedAt, response.ok);
     } catch (apiError) {
       savePerformanceRecord(action, performance.now() - apiStartedAt, false);
       throw apiError;
     }
-    if (!response.ok) throw new Error(`Apps Script returned HTTP ${response.status}.`);
-    let responseText = "";
-    try {
-      responseText = await response.text();
-    } catch (_error) {
-      throw new Error("Could not read the Apps Script response. Check deployment and access settings.");
-    }
     let result;
-    try {
-      result = JSON.parse(responseText);
-    } catch (_error) {
-      const preview = String(responseText || "").replace(/\\s+/g, " ").slice(0, 240);
-      throw new Error("Apps Script returned non-JSON (HTTP " + response.status + "): " + (preview || "empty response"));
-    }
-    if (!result || result.success !== true) {
-      throw new Error(result && result.message ? result.message : "Apps Script rejected the request.");
+    try { result = await response.json(); }
+    catch (_) { throw new Error("D1 service returned an unreadable response."); }
+    if (!response.ok || !result || result.success !== true) {
+      throw new Error(result && result.message ? result.message : "D1 service rejected the request (HTTP " + response.status + ").");
     }
     return result;
   }
 
   function reportCloudSyncError(error) {
     const message = String(error && error.message ? error.message : error || "Unknown cloud sync error").slice(0, 500);
-    callCloudApi("syncError", { message }).catch((reportError) => {
-      console.warn("Could not send cloud sync error notification:", reportError);
-    });
+    console.warn("D1 cloud sync error:", message);
   }
 
   function mergeCloudRecords(remoteRecords, localRecords, keyFor) {
@@ -275,7 +379,8 @@
     // additions, edits and removals appear on every logged-in device.
     const staffSource = Array.isArray(remoteData.staff) ? remoteData.staff : readJSON(STORAGE_KEYS.STAFF, []);
     const staff = staffSource.map(({ pin, ...member }) => member);
-    let entries = mergeCloudRecords(remoteData.entries, localEntries, (item) => String(item.id || ""));
+    const pendingLocal = localStorage.getItem(CLOUD_SYNC_PENDING_KEY) === "1";
+    let entries = Array.isArray(remoteData.entries) && !pendingLocal ? remoteData.entries : mergeCloudRecords(remoteData.entries, localEntries, (item) => String(item.id || ""));
     let payments = mergeCloudRecords(remoteData.payments, localPayments, (item) => String(item.id || ""));
     let salaryPayments = mergeCloudRecords(remoteData.salaryPayments, localSalaryPayments, (item) => String(item.id || ""));
     let attendance = mergeCloudRecords(remoteData.attendance, localAttendance, (item) => String(item.id || ""));
@@ -741,14 +846,14 @@
     let changed = false;
     if (oldProfile) {
       const profile = canonicalProfile ? canonicalProfile[1] : oldProfile[1];
-      agents[canonicalKey] = { ...(profile || {}), name: "Munna P", rate: 200 };
+      agents[canonicalKey] = { ...(profile || {}), name: "Munna P", rate: Number.isFinite(Number(profile?.rate)) ? Number(profile.rate) : 200 };
       Object.keys(agents).forEach(key => {
         if (normalizeKey(key) === munnaKey) delete agents[key];
       });
       changed = true;
     }
     if (canonicalProfile && canonicalProfile[1] && canonicalProfile[1].name !== "Munna P") {
-      agents[canonicalKey] = { ...agents[canonicalKey], ...canonicalProfile[1], name: "Munna P", rate: 200 };
+      agents[canonicalKey] = { ...agents[canonicalKey], ...canonicalProfile[1], name: "Munna P", rate: canonicalProfile[1].rate ?? 200 };
       changed = true;
     }
     if (changed) writeJSON(STORAGE_KEYS.AGENTS, agents);
@@ -879,7 +984,7 @@ function ensureAgentRegistered(agentName) {
     const inPeriod = (dateKey) => period === "all" || (period === "today" ? dateKey === today : dateKey >= startKey && dateKey <= today);
     const entries = readJSON(STORAGE_KEYS.ENTRIES, []).filter(e => e.type === "agent" && normalizeKey(e.agentName) === selectedKey && inPeriod(String(e.dateKey || "")));
     const rejected = entries.filter(e => String(e.status || "").toLowerCase() === "rejected").length;
-    const valid = entries.length - rejected;
+    const legacyCount = entries.filter(e => String(e.status || "").toLowerCase() !== "rejected" && isLegacyAssociateEntry(e)).length; const valid = Math.max(0, entries.length - rejected - legacyCount);
     const earned = valid * (Number(agent.rate) || 0);
     const payments = readJSON(STORAGE_KEYS.PAYMENTS, []).filter(p => (p.agentKey || normalizeKey(p.agentName)) === selectedKey && inPeriod(String(p.dateKey || "")));
     const paid = payments.filter(p => p.type !== "waiver").reduce((sum,p) => sum + (Number(p.amount) || 0), 0);
@@ -893,6 +998,10 @@ function ensureAgentRegistered(agentName) {
       '<div class="custom-report-detail-grid">' + cells.map(function(cell) {
         return '<div><span>' + escapeHtml(cell[0]) + '</span><strong>' + escapeHtml(cell[1]) + '</strong></div>';
       }).join("") + '</div>';
+  }
+
+  function isLegacyAssociateEntry(entry) { return Boolean(entry && (entry.isLegacy || String(entry.status || "").trim().toUpperCase() === "PAID" || String(entry.id || "").startsWith("LEGACY-"))); } function countBankEntries(records) {
+    return records.reduce((sum,e)=>sum+(e.bankRecordMode==="aggregate" && Number.isSafeInteger(Number(e.legacyBankEntryCount)) && Number(e.legacyBankEntryCount)>0 ? Number(e.legacyBankEntryCount):1),0);
   }
 
   function getAgentStatsMap() {
@@ -926,7 +1035,7 @@ function ensureAgentRegistered(agentName) {
         testOnly: savedAgent.testOnly === true,
         rate: Number.isFinite(savedRate) && savedRate > 0 ? savedRate : fallbackAssociateRate(savedName),
         totalEntries: 0,
-        rejectedCount: 0,
+        rejectedCount: 0, legacyCount: 0,
         validCount: 0,
         totalAmount: 0,
         paidAmount: 0,
@@ -947,7 +1056,7 @@ function ensureAgentRegistered(agentName) {
           testOnly: false,
           rate: fallbackAssociateRate(entry.agentName),
           totalEntries: 0,
-          rejectedCount: 0,
+          rejectedCount: 0, legacyCount: 0,
           validCount: 0,
           totalAmount: 0,
           paidAmount: 0,
@@ -958,7 +1067,7 @@ function ensureAgentRegistered(agentName) {
       }
       stats[key].totalEntries += 1;
       if (entry.status === "Rejected") {
-        stats[key].rejectedCount += 1;
+        stats[key].rejectedCount += 1; } else if (isLegacyAssociateEntry(entry)) { stats[key].legacyCount += 1;
       }
       stats[key].entries.push(entry);
     });
@@ -972,9 +1081,10 @@ function ensureAgentRegistered(agentName) {
 
     Object.keys(stats).forEach((key) => {
       const s = stats[key];
-      s.validCount = Math.max(0, s.totalEntries - s.rejectedCount);
+      s.validCount = Math.max(0, s.totalEntries - s.rejectedCount - (s.legacyCount || 0));
       s.totalAmount = s.validCount * s.rate;
-      s.dueAmount = s.totalAmount - s.paidAmount - s.waivedAmount;
+      s.legacySettledAmount = s.entries.filter(e => e.legacySettled === true && e.status !== "Rejected").length * s.rate;
+      s.dueAmount = Math.max(0, s.totalAmount - s.legacySettledAmount - s.paidAmount - s.waivedAmount);
     });
 
     return stats;
@@ -982,9 +1092,12 @@ function ensureAgentRegistered(agentName) {
 
   function getEntryAmount(entry, statsMap = getAgentStatsMap()) {
     if (entry.type === "agent") {
-      if (entry.status === "Rejected") return 0;
-      const agent = statsMap[normalizeKey(entry.agentName)];
-      return agent ? agent.rate : 0;
+    if (entry.status === "Rejected") return 0;
+    if (entry.isLegacy || String(entry.status || "").toUpperCase() === "PAID" || String(entry.id || "").startsWith("LEGACY-")) {
+      return 0;
+    }
+    const agent = statsMap[normalizeKey(entry.agentName)];
+    return agent ? agent.rate : (Number(entry.amount || entry.rate) || 0);
     }
     if (entry.type === "bank") return Number(entry.amount) || 0;
     if (entry.type === "bgl") return Number(entry.bglAmount) || 0;
@@ -1114,13 +1227,13 @@ function ensureAgentRegistered(agentName) {
     const carry=prevClosings.length?Number(prevClosings[0].closingBalance)||0:0;
     const openingBalance=opening||carry, totalEntryAmount=associateWorkAmount+bankAmount, closingBalance=openingBalance+totalEntryAmount-bglDeposit-withdrawal-salaryTotal-expenseAmount;
     summary.innerHTML=[renderAccountingCard("OPENING BALANCE",weeklyMoney(openingBalance)),renderAccountingCard("ASSOCIATE AMOUNT",weeklyMoney(associateWorkAmount)),renderAccountingCard("BANK AMOUNT",weeklyMoney(bankAmount)),renderAccountingCard("TOTAL AMOUNT",weeklyMoney(totalEntryAmount)),renderAccountingCard("BGL AMOUNT",weeklyMoney(bglAmount)),renderAccountingCard("BGL DEPOSIT (-)",weeklyMoney(bglDeposit)),renderAccountingCard("WITHDRAWAL (-)",weeklyMoney(withdrawal)),renderAccountingCard("STAFF SALARY (-)",weeklyMoney(salaryTotal)),renderAccountingCard("EXPENSES (-)",weeklyMoney(expenseAmount)),renderAccountingCard("CLOSING BALANCE",weeklyMoney(closingBalance))].join("");
-    const rows=[["Opening Balance",weeklyMoney(openingBalance)],["Associate Entry",String(agentEntries.length)],["Associate Amount",weeklyMoney(associateWorkAmount)],["Bank Entry",String(bankEntries.length)],["Bank Amount",weeklyMoney(bankAmount)],["Total Entry & Amount",agentEntries.length+bankEntries.length+" · "+weeklyMoney(totalEntryAmount)],["BGL Amount",weeklyMoney(bglAmount)],["BGL Deposit (-)",weeklyMoney(bglDeposit)],["BGL Due",weeklyMoney(Math.max(0,bglAmount-bglDeposit))],["Withdrawal (-)",weeklyMoney(withdrawal)],["Staff Salary (-)",weeklyMoney(salaryTotal)],["Other Expenses (-)",weeklyMoney(expenseAmount)],["Closing Balance","<strong>"+weeklyMoney(closingBalance)+"</strong>"]];
+    const rows=[["Opening Balance",weeklyMoney(openingBalance)],["Associate Entry",String(agentEntries.length)],["Associate Amount",weeklyMoney(associateWorkAmount)],["Bank Entry",String(countBankEntries(bankEntries))],["Bank Amount",weeklyMoney(bankAmount)],["Total Entry & Amount",agentEntries.length+countBankEntries(bankEntries)+" · "+weeklyMoney(totalEntryAmount)],["BGL Amount",weeklyMoney(bglAmount)],["BGL Deposit (-)",weeklyMoney(bglDeposit)],["BGL Due",weeklyMoney(Math.max(0,bglAmount-bglDeposit))],["Withdrawal (-)",weeklyMoney(withdrawal)],["Staff Salary (-)",weeklyMoney(salaryTotal)],["Other Expenses (-)",weeklyMoney(expenseAmount)],["Closing Balance","<strong>"+weeklyMoney(closingBalance)+"</strong>"]];
     detail.innerHTML=weeklyTable("WEEKLY ACCOUNT SUMMARY",["DETAILS","AMOUNT / COUNT"],rows.map(r=>r.map(v=>v)));
     const agentMap={};
     const allScopedAgentEntries=entries.filter(e=>e.type==="agent"&&weeklyScope(e,bank,branch)&&e.status!=="Rejected");
     const allScopedAssociatePayments=readJSON(STORAGE_KEYS.PAYMENTS,[]).filter(p=>p.type!=="waiver"&&weeklyScope(p,bank,branch));
     const allScopedWaivers=readJSON(STORAGE_KEYS.PAYMENTS,[]).filter(p=>p.type==="waiver"&&weeklyScope(p,bank,branch));
-    allScopedAgentEntries.forEach(e=>{const key=normalizeKey(e.agentName),name=String(e.agentName||"Unknown").trim();if(!agentMap[key])agentMap[key]={name,count:0,workAmount:0,received:0,waived:0};agentMap[key].count++;agentMap[key].workAmount+=getEntryAmount(e,stats);});
+    allScopedAgentEntries.forEach(e=>{const key=normalizeKey(e.agentName),name=String(e.agentName||"Unknown").trim();if(!agentMap[key])agentMap[key]={name,count:0,workAmount:0,received:0,waived:0};agentMap[key].count++;agentMap[key].workAmount+=e.legacySettled===true?0:getEntryAmount(e,stats);});
     allScopedAssociatePayments.forEach(p=>{const key=p.agentKey||normalizeKey(p.agentName),name=String(p.agentName||"Unknown").trim();if(!agentMap[key])agentMap[key]={name,count:0,workAmount:0,received:0,waived:0};agentMap[key].received+=Number(p.amount)||0;});
     allScopedWaivers.forEach(p=>{const key=p.agentKey||normalizeKey(p.agentName),name=String(p.agentName||"Unknown").trim();if(!agentMap[key])agentMap[key]={name,count:0,workAmount:0,received:0,waived:0};agentMap[key].waived+=Number(p.waivedAmount)||0;});
     assocHost.innerHTML=weeklyTable("ASSOCIATE-WISE COLLECTION",["ASSOCIATE NAME","ENTRY","AMOUNT RECEIVED","DUE"],Object.values(agentMap).sort((a,b)=>a.name.localeCompare(b.name)).map(v=>[escapeHtml(v.name),String(v.count),weeklyMoney(v.received),weeklyMoney(Math.max(0,v.workAmount-v.received-v.waived))]));
@@ -1273,22 +1386,29 @@ function ensureAgentRegistered(agentName) {
       const bglEntries = records.entries.filter(e=>e.type==="bgl");
       const expenseEntries = records.entries.filter(e=>e.type==="expense");
       const bankAmount = bankEntries.reduce((sum,e)=>sum+getEntryAmount(e,stats),0);
-      const associateAmount = agentEntries.reduce((sum,e)=>sum+getEntryAmount(e,stats),0);
+      const associateOutstandingBase = agentEntries.reduce((sum,e)=>sum+getEntryAmount(e,stats),0);
+      const associateAmount = agentEntries.reduce((sum,e)=>{
+        if (!isLegacyAssociateEntry(e)) return sum+getEntryAmount(e,stats);
+        const rate=Number(stats[normalizeKey(e.agentName)]?.rate)||Number(e.rate)||Number(e.amount)|| (normalizeKey(e.agentName)==="pranab"?230:normalizeKey(e.agentName)==="munna p"?200:250);
+        return sum+rate;
+      },0);
       const bglAmount = bglEntries.reduce((sum,e)=>sum+(Number(e.bglAmount)||0),0);
       const bglDeposit = bglEntries.reduce((sum,e)=>sum+(Number(e.bglDeposit)||0),0);
-      const expenses = expenseEntries.reduce((sum,e)=>sum+(Number(e.total)||0),0);
+      const expenses = expenseEntries.reduce((sum,e)=>sum+(Number(e.total)||Number(e.expenses)||0),0)
+        + bglEntries.reduce((sum,e)=>sum+(Number(e.expenses)||0),0);
       const associatePayments = records.payments.filter(p=>p.type!=="waiver" && (p.agentKey || p.agentName));
       const associatePaid = associatePayments.reduce((sum,p)=>sum+(Number(p.amount)||0),0);
       const associateWaived = records.payments.filter(p=>p.type==="waiver").reduce((sum,p)=>sum+(Number(p.waivedAmount)||0),0);
-      const associateDue = Math.max(0,associateAmount-associatePaid-associateWaived);
+      const associateDue = Math.max(0,associateOutstandingBase-associatePaid-associateWaived);
       const bglDue = Math.max(0,bglAmount-bglDeposit);
+      const bankTotalCount = bankEntries.reduce((sum,e)=>sum+(Number(e.count||e.qty||e.pcs)>0?Number(e.count||e.qty||e.pcs):1),0);
       const count = records.entries.filter(e=>e.type==="agent").length;
       const rejected = count-agentEntries.length;
       const all = [
         ["Associate Entry",agentEntries.length,"green","users"],
-        ["Bank Entry",bankEntries.length,"blue","bank"],
+        ["Bank Entry",bankTotalCount,"blue","bank"],
         ["Reject",rejected,"red","cross"],
-        ["Total Entry",count+bankEntries.length,"indigo","grid"],
+        ["Total Entry",count+bankTotalCount,"indigo","grid"],
         ["Associate Amount",formatMoney(associateAmount),"green","money"],
         ["Bank Amount",formatMoney(bankAmount),"blue","money"],
         ["Collected",formatMoney(associatePaid),"teal","check"],
@@ -1298,7 +1418,7 @@ function ensureAgentRegistered(agentName) {
         ["BGL Due",formatMoney(bglDue),"orange","clock"],
         ["Expenses",formatMoney(expenses),"orange","wallet"]
       ];
-      const cards = period.host==="deskBglCards" ? [["BGL Entry",bglEntries.length,"purple","receipt"],...all.slice(8,11)] : period.host==="deskDailyCards" ? all : [...all.slice(0,8),["Total Amount",formatMoney(bankAmount+associateAmount),"indigo","money"],all[11]];
+      const cards = period.host==="deskBglCards" ? [["BGL Entry",bglEntries.length,"purple","receipt"],...all.slice(8,11)] : [...all.slice(0,8),["Total Amount",formatMoney(bankAmount+associateAmount),"indigo","money"],all[11]];
       const paths={users:"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M18 8v6m3-3h-6",bank:"m3 9 9-6 9 6M3 10h18M5 10v10m5-10v10m4-10v10m5-10v10M3 21h18",cross:"m6 6 12 12M18 6 6 18",grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",money:"M6 4h12M6 8h12M8 4c8 0 8 8 0 8H6l10 9",check:"m4 12 5 5L20 6",clock:"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 6v6l4 2",receipt:"M5 3h14v18l-4-2-3 2-3-2-4 2zM8 8h8M8 12h6",down:"M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4",wallet:"M3 5h16v15H3zM3 7l15-4v2m1 6h-6v5h6"};
       const host=document.getElementById(period.host);
       if(host) host.innerHTML=cards.map(([label,value,tone,icon])=>'<article class="desk-metric-card crystal-kpi tone-'+tone+'"><span class="crystal-kpi-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[icon]+'"/></svg></span><div class="crystal-kpi-copy"><span>'+label+'</span><strong>'+value+'</strong></div></article>').join("");
@@ -1306,56 +1426,51 @@ function ensureAgentRegistered(agentName) {
     periods.forEach(renderCards);
 
 
-    // Full-month combined BGL chart: daily Amount/Deposit bars with Due line.
+    // BGL chart uses only recorded dates, with groups filling the available width.
     const monthBglEntries = accountingRecords(dateKeyForDate(monthStart),dateKeyForDate(monthEnd)).entries
       .filter(e=>e.type==="bgl");
     const bglByDay = new Map();
     monthBglEntries.forEach(e=>{
       const key=String(e.dateKey||e.date||"").slice(0,10);
-      if(!key) return;
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
       const row=bglByDay.get(key)||{amount:0,deposit:0};
       row.amount+=Number(e.bglAmount)||0;
       row.deposit+=Number(e.bglDeposit)||0;
       bglByDay.set(key,row);
     });
-    const bglMonthValues=Array.from({length:monthEnd.getDate()},(_,i)=>{
-      const d=new Date(monthStart); d.setDate(i+1);
-      const key=dateKeyForDate(d), row=bglByDay.get(key)||{amount:0,deposit:0};
-      return {day:i+1,amount:row.amount,deposit:row.deposit,due:Math.max(0,row.amount-row.deposit)};
-    });
+    const bglMonthValues=Array.from(bglByDay.entries()).sort(([a],[b])=>a.localeCompare(b)).map(([key,row])=>({
+      key,day:Number(key.slice(-2)),amount:row.amount,deposit:row.deposit,due:Math.max(0,row.amount-row.deposit)
+    }));
     const bglChartHost = document.getElementById("deskDailyBglAmountChart");
     if (bglChartHost) {
-      if (!monthBglEntries.length) bglChartHost.innerHTML='<div class="desk-bgl-empty">এই মাসে কোনো BGL Entry নেই</div>';
+      if (!bglMonthValues.length) bglChartHost.innerHTML='<div class="desk-bgl-empty">এই মাসে কোনো BGL Entry নেই</div>';
       else {
-        const maxValue=Math.max(1,...bglMonthValues.flatMap(x=>[x.amount,x.deposit,x.due]));
-        const width=360, height=180, base=145, plotHeight=120;
-        const step=width/bglMonthValues.length, barWidth=Math.min(10,step*.25);
-        const y=v=>base-(v/maxValue*plotHeight);
-        const bars=bglMonthValues.map(v=>{
-          const cx=step*(v.day-.5), ah=v.amount?Math.max(2,base-y(v.amount)):0, dh=v.deposit?Math.max(2,base-y(v.deposit)):0;
-          return '<rect x="'+(cx-barWidth-1)+'" y="'+y(v.amount)+'" width="'+barWidth+'" height="'+ah+'" rx="3" fill="#2563eb"><title>'+v.day+' তারিখ · BGL AMT '+formatMoney(v.amount)+'</title></rect><rect x="'+(cx+1)+'" y="'+y(v.deposit)+'" width="'+barWidth+'" height="'+dh+'" rx="3" fill="#059669"><title>'+v.day+' তারিখ · BGL DEP '+formatMoney(v.deposit)+'</title></rect><text x="'+cx+'" y="163" text-anchor="middle" font-size="8" fill="currentColor">'+v.day+'</text>';
+        const rawMax=Math.max(1,...bglMonthValues.flatMap(x=>[x.amount,x.deposit,x.due]));
+        const maxValue=Math.max(1000,Math.ceil(rawMax/1000)*1000);
+        const tick=1000;
+        const tickCount=maxValue/tick;
+        const labelEvery=Math.max(1,Math.ceil(tickCount/8));
+        const width=360, height=220, base=181, plotHeight=154, pad=9;
+        const moneyLabel=v=>v===0?"0":(v/1000)+"k";
+        const left=Math.max(30, moneyLabel(maxValue).length*6+9);
+        const step=(width-left-pad)/bglMonthValues.length, barWidth=Math.min(75,step*.38);
+        const y=v=>base-Math.max(0,v)/maxValue*plotHeight;
+        const gap=Math.min(4,step*.07), radius=Math.min(3,barWidth*.18);
+        const cx=i=>left+step*(i+.5);
+        const grid=Array.from({length:Math.min(tickCount,8)+1},(_,j)=>{
+          const i=j===Math.min(tickCount,8)?tickCount:Math.min(tickCount,j*labelEvery);
+          if(j>0 && j!==Math.min(tickCount,8) && i>=tickCount) return "";
+          const value=tick*i, yy=y(value);
+          return '<line x1="'+left+'" y1="'+yy+'" x2="'+(width-pad)+'" y2="'+yy+'" stroke="#7895b3" stroke-width=".8" opacity=".35" stroke-dasharray="'+(i?"4 3":"none")+'"/><text x="'+(left-6)+'" y="'+(yy+3.5)+'" text-anchor="end" font-size="10" font-weight="600" fill="#365779">'+moneyLabel(value)+'</text>';
         }).join("");
-        const points=bglMonthValues.map(v=>(step*(v.day-.5))+","+y(v.due)).join(" ");
-        const dueDots=bglMonthValues.map(v=>'<circle cx="'+(step*(v.day-.5))+'" cy="'+y(v.due)+'" r="2.8" fill="#f59e0b" stroke="white" stroke-width="1.5"><title>'+v.day+' তারিখ · BGL DUE '+formatMoney(v.due)+'</title></circle>').join("");
-        bglChartHost.innerHTML='<div class="desk-bgl-combined-scroll"><svg viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Full month daily BGL Amount, Deposit and Due chart" style="width:100%;min-width:0;height:auto"><line x1="4" y1="'+base+'" x2="'+(width-4)+'" y2="'+base+'" stroke="currentColor" opacity=".2"/>'+bars+'<polyline points="'+points+'" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+dueDots+'</svg></div>';
+        const bars=bglMonthValues.map((v,i)=>{
+          const x=cx(i), ah=Math.max(0,base-y(v.amount)), dh=Math.max(0,base-y(v.deposit));
+          return '<g data-bgl-date="'+v.key+'"><rect class="bgl-amount-bar" x="'+(x-barWidth-gap/2)+'" y="'+y(v.amount)+'" width="'+barWidth+'" height="'+ah+'" rx="'+radius+'" fill="#2563eb"><title>'+v.key+' · BGL AMT '+formatMoney(v.amount)+'</title></rect><rect class="bgl-deposit-bar" x="'+(x+gap/2)+'" y="'+y(v.deposit)+'" width="'+barWidth+'" height="'+dh+'" rx="'+radius+'" fill="#059669"><title>'+v.key+' · BGL DEP '+formatMoney(v.deposit)+'</title></rect><text x="'+x+'" y="201" text-anchor="middle" font-size="'+(step<15?8:11)+'" fill="currentColor">'+v.day+'</text></g>';
+        }).join("");
+        const points=bglMonthValues.map((v,i)=>cx(i)+","+y(v.due)).join(" ");
+        const dots=bglMonthValues.map((v,i)=>'<circle cx="'+cx(i)+'" cy="'+y(v.due)+'" r="'+Math.min(3.5,step*.18)+'" fill="#f59e0b" stroke="white" stroke-width="1"><title>'+v.key+' · BGL DUE '+formatMoney(v.due)+'</title></circle>').join("");
+        bglChartHost.innerHTML='<div class="desk-bgl-combined-scroll"><svg viewBox="0 0 '+width+' '+height+'" preserveAspectRatio="xMidYMax meet" role="img" aria-label="BGL Amount, Deposit and Due by recorded date" style="width:100%;min-width:0;height:auto">'+grid+bars+(bglMonthValues.length>1?'<polyline points="'+points+'" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>':'')+dots+'</svg></div>';
       }
-    }
-
-    // Monthly daily entry trend for the lower dashboard chart.
-    const monthDays = monthEnd.getDate();
-    const monthTrend = Array.from({length:monthDays},(_,i)=>{
-      const d=new Date(monthStart); d.setDate(i+1);
-      const key=dateKeyForDate(d), rec=accountingRecords(key,key);
-      return {day:i+1,assoc:rec.entries.filter(e=>e.type==="agent" && e.status!=="Rejected").length,
-        bank:rec.entries.filter(e=>e.type==="bank").length};
-    }).filter(d=>d.assoc>0 || d.bank>0);
-    const chartMax=Math.max(1,...monthTrend.map(d=>Math.max(d.assoc,d.bank)));
-    const chartHost=document.getElementById("deskMonthlyEntryChart");
-    if(chartHost) {
-      chartHost.style.setProperty("--desk-month-columns",String(Math.max(1,monthTrend.length)));
-      chartHost.innerHTML=monthTrend.length ? monthTrend.map(d=>
-        '<div class="desk-month-day" title="'+d.day+' তারিখ: Associate '+d.assoc+', Bank '+d.bank+'"><div class="desk-month-bars"><i class="assoc" style="height:'+Math.max(d.assoc?2:0,d.assoc/chartMax*100)+'%"></i><i class="bank" style="height:'+Math.max(d.bank?2:0,d.bank/chartMax*100)+'%"></i></div><small>'+d.day+'</small></div>'
-      ).join("") : '<div class="desk-month-empty">এই মাসে কোনো Entry নেই</div>';
     }
 
     const mode = document.getElementById("deskDateMode")?.value || "daily";
@@ -1364,37 +1479,14 @@ function ensureAgentRegistered(agentName) {
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", active ? "true" : "false");
     });
-    const reportSections = {
-      daily: ["deskDailyCards","desk-daily-report"],
-      weekly: ["deskWeeklyCards","desk-period-report"],
-      monthly: ["deskMonthlyCards","desk-period-report"]
-    };
     const dailyReportSection = document.querySelector("#tabDashboard .desk-daily-report");
     const weeklyReportSection = document.querySelector("#tabDashboard .desk-weekly-report");
     const monthlyReportSection = document.querySelector("#tabDashboard .desk-monthly-report");
     if (dailyReportSection) dailyReportSection.classList.toggle("hidden", mode !== "daily");
     if (weeklyReportSection) weeklyReportSection.classList.toggle("hidden", mode !== "weekly");
     if (monthlyReportSection) monthlyReportSection.classList.toggle("hidden", mode !== "monthly");
-    const weeklyChartSection = document.querySelector("#tabDashboard .desk-weekly-section");
-    if (weeklyChartSection) { const showWeekly = mode === "weekly"; weeklyChartSection.classList.toggle("hidden", !showWeekly); weeklyChartSection.style.setProperty("display", showWeekly ? "block" : "none", "important"); }
-    const monthlyChartSection = document.querySelector("#tabDashboard .desk-monthly-section");
-    if (monthlyChartSection) { const showMonthly = mode === "monthly"; monthlyChartSection.classList.toggle("hidden", !showMonthly); monthlyChartSection.style.setProperty("display", showMonthly ? "block" : "none", "important"); }
-    document.querySelectorAll("#tabDashboard .desk-daily-bgl-section").forEach(section => {section.classList.toggle("hidden", mode !== "bgl");section.style.setProperty("display",mode==="bgl"?"block":"none","important");});
+    document.querySelectorAll("#tabDashboard .desk-daily-bgl-section").forEach(section => {section.classList.toggle("hidden", mode !== "bgl");section.style.setProperty("display",mode==="bgl"?"flex":"none","important");});
 
-    const saturday = new Date(monday); saturday.setDate(monday.getDate()+5);
-    const days = Array.from({length:[2,4].includes(Math.ceil(saturday.getDate()/7))?5:6},(_,i) => {
-      const d = new Date(monday); d.setDate(monday.getDate()+i);
-      const key = dateKeyForDate(d), rec = accountingRecords(key,key);
-      return {label:["MON","TUE","WED","THU","FRI","SAT","SUN"][i],
-        assoc:rec.entries.filter(e=>e.type==="agent" && e.status!=="Rejected").length,
-        bank:rec.entries.filter(e=>e.type==="bank").length};
-    });
-    const max = Math.max(1,...days.map(d=>d.assoc),...days.map(d=>d.bank));
-    const chart = document.getElementById("deskWeeklyChart");
-    if (chart) {
-      chart.setAttribute("aria-label","Weekly associate and bank entry performance");
-      chart.innerHTML = days.map(d => '<div class="desk-chart-day"><div class="desk-chart-values"><b>'+d.assoc+'</b><b>'+d.bank+'</b></div><div class="desk-chart-bars"><i class="assoc" style="height:'+Math.max(d.assoc?4:0,d.assoc/max*104)+'px"></i><i class="bank" style="height:'+Math.max(d.bank?4:0,d.bank/max*104)+'px"></i></div><small>'+d.label+'</small></div>').join("");
-    }
   }
 
   function renderDashboard() {
@@ -1416,7 +1508,7 @@ function ensureAgentRegistered(agentName) {
     const agentEntries = entries.filter(e => e.type === "agent");
     const executedAgentEntries = agentEntries.filter(e => e.status !== "Rejected");
     const rejectedAgentEntries = agentEntries.filter(e => e.status === "Rejected");
-    const bankEntries = entries.filter(e => e.type === "bank");
+    const bankEntries = entries.filter(e => e.type === "bank"); const bankTotalCount = bankEntries.reduce((sum, e) => sum + (Number(e.count || e.qty || e.pcs) > 0 ? Number(e.count || e.qty || e.pcs) : 1), 0);
     const bglEntries = entries.filter(e => e.type === "bgl");
     const expenseEntries = entries.filter(e => e.type === "expense");
     const agentAmount = agentEntries.reduce((sum,e) => sum + getEntryAmount(e,allStats),0);
@@ -1435,9 +1527,9 @@ function ensureAgentRegistered(agentName) {
     document.getElementById("dailyAccountingCards").innerHTML=renderDashboardAmountCards(dashboardAmountSummary(todayRecords,today));
 
     const quickStats = [
-      {label:"TOTAL ENTRY",value:String(agentEntries.length + bankEntries.length),detail:"Associate + Bank",kind:"gold"},
+      {label:"TOTAL ENTRY",value:String(agentEntries.length + bankTotalCount),detail:"Associate + Bank",kind:"gold"},
       {label:"ASSOC WORK",value:String(executedAgentEntries.length),detail:"Executed entries",kind:"green"},
-      {label:"BANK ENTRY",value:String(bankEntries.length),detail:"Today's bank work",kind:"blue"},
+      {label:"BANK ENTRY",value:String(bankTotalCount),detail:"Today's bank work",kind:"blue"},
       {label:"REJECTED",value:String(rejectedAgentEntries.length),detail:"Rejected associate work",kind:"red"},
       {label:"TOTAL AMOUNT",value:formatMoney(totalAmount),detail:"Assoc. + Bank",kind:"gold"},
       {label:"TOTAL EXPENSES",value:formatMoney(expenseTotal),detail:"Today's expenses",kind:"red"}
@@ -1505,7 +1597,7 @@ function ensureAgentRegistered(agentName) {
       const key = dateKeyForDate(date);
       const dayRecords = isWorkingWeekDate(date) ? accountingRecords(key,key) : {entries:[],payments:[],paid:0};
       const assocCount = dayRecords.entries.filter(e=>e.type==="agent").length;
-      const bankCount = dayRecords.entries.filter(e=>e.type==="bank").length;
+      const bankCount = countBankEntries(dayRecords.entries.filter(e=>e.type==="bank"));
       const assocAmount = dayRecords.entries.filter(e=>e.type==="agent" && e.status!=="Rejected").reduce((sum,e)=>sum+getEntryAmount(e,allStats),0);
       return {key,label:["Mon","Tue","Wed","Thu","Fri","Sat"][i],assocCount,bankCount,assocAmount,bankAmount:dayRecords.entries.filter(e=>e.type==="bank").reduce((sum,e)=>sum+getEntryAmount(e,allStats),0),amount:assocAmount,paid:dayRecords.paid};
     });
@@ -1564,7 +1656,7 @@ function ensureAgentRegistered(agentName) {
       const start=w*7+1, end=Math.min(monthDays,start+6);
       const from=dateKeyForDate(new Date(year,month,start)), to=dateKeyForDate(new Date(year,month,end));
       const rec=filterWorkingRecords(accountingRecords(from,to));
-      return {label:"W"+(w+1),agent:rec.entries.filter(e=>e.type==="agent"&&e.status!=="Rejected").length,bank:rec.entries.filter(e=>e.type==="bank").length};
+      return {label:"W"+(w+1),agent:rec.entries.filter(e=>e.type==="agent"&&e.status!=="Rejected").length,bank:rec.entries.filter(e=>e.type==="bank").reduce((sum,e)=>sum+(Number(e.count||e.qty||e.pcs)>0?Number(e.count||e.qty||e.pcs):1),0)};
     });
     const monthTrendMax=Math.max(1,...monthWeeks.map(x=>x.agent),...monthWeeks.map(x=>x.bank));
     const monthTypeCounts = [
@@ -1576,7 +1668,7 @@ function ensureAgentRegistered(agentName) {
     const monthTypeTotal = monthTypeCounts.reduce((sum,item)=>sum+item.value,0);
     let donutOffset=0;
     const donutStops=monthTypeCounts.map(item=>{const start=donutOffset;donutOffset+=monthTypeTotal?item.value/monthTypeTotal*100:0;return item.color+" "+start+"% "+donutOffset+"%";}).join(",");
-    const monthlyTrendDailyCounts=Array.from({length:monthDays},(_,i)=>{const key=dateKeyForDate(new Date(year,month,i+1)),rec=accountingRecords(key,key);return {day:i+1,assoc:rec.entries.filter(e=>e.type==="agent").length,bank:rec.entries.filter(e=>e.type==="bank").length};}).filter(item=>item.assoc>0||item.bank>0);
+    const monthlyTrendDailyCounts=Array.from({length:monthDays},(_,i)=>{const key=dateKeyForDate(new Date(year,month,i+1)),rec=accountingRecords(key,key);return {day:i+1,assoc:rec.entries.filter(e=>e.type==="agent").length,bank:rec.entries.filter(e=>e.type==="bank").reduce((sum,e)=>sum+(Number(e.count||e.qty||e.pcs)>0?Number(e.count||e.qty||e.pcs):1),0)};}).filter(item=>item.assoc>0||item.bank>0);
     const monthlyTrendMax=Math.max(1,...monthlyTrendDailyCounts.map(x=>x.assoc),...monthlyTrendDailyCounts.map(x=>x.bank));
     document.getElementById("monthlyEntryTrend").innerHTML=monthlyTrendDailyCounts.length?'<div class="monthly-vertical-chart" style="--monthly-chart-columns:'+monthlyTrendDailyCounts.length+'">'+monthlyTrendDailyCounts.map(item=>{const ah=item.assoc?Math.max(3,Math.round(item.assoc/monthlyTrendMax*48)):0,bh=item.bank?Math.max(3,Math.round(item.bank/monthlyTrendMax*48)):0;return '<div class="monthly-vertical-day"><div class="monthly-vertical-values"><b class="assoc-count">'+item.assoc+'</b><b class="bank-count">'+item.bank+'</b></div><div class="monthly-vertical-track"><i class="assoc" style="height:'+ah+'px"></i><i class="bank" style="height:'+bh+'px"></i></div><small>'+item.day+'</small></div>';}).join("")+'</div>':'<p class="dashboard-empty">No Associate or Bank entries this month.</p>';
 
@@ -1649,7 +1741,7 @@ function ensureAgentRegistered(agentName) {
       name: staff.name,
       mobileNumber: staff.mobileNumber || staff.id,
       bankName: staff.bankName || staff.bank || "",
-      branchName: staff.branchName || staff.branch || "",
+      branchName: staff.branchName || staff.branchName || staff.branch || "",
       bank: staff.bankName || staff.bank || "",
       branch: staff.branchName || staff.branch || "",
       photo: staff.photo || "",
@@ -1692,6 +1784,7 @@ function ensureAgentRegistered(agentName) {
       avatarInitials.textContent = staffInitials(current.name);
       avatarInitials.classList.toggle("hidden", Boolean(current.photo));
       operatorName.textContent = current.name;
+      document.getElementById("operatorLogoutAction").setAttribute("aria-label", current.name + " account options");
       document.getElementById("operatorRole").textContent = current.role;
       document.getElementById("accountMenuName").textContent = current.name;
       document.getElementById("accountMenuRole").textContent = current.role;
@@ -1718,59 +1811,148 @@ function ensureAgentRegistered(agentName) {
     }
   }
 
+  function showLoginLoadingWelcome(name) {
+    let estimate = 7;
+    try { estimate = Math.max(3, Math.min(60, Math.ceil(Number(localStorage.getItem("asLoginLoadSeconds")) || 7))); } catch (_) {}
+    const overlay = document.createElement("div");
+    overlay.id = "loginLoadingWelcome";
+    overlay.setAttribute("role", "status");
+    overlay.setAttribute("aria-live", "polite");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;overflow:hidden;background:radial-gradient(ellipse at 15% 5%,#b9e1ff 0%,transparent 55%),radial-gradient(ellipse at 90% 90%,#9bc8f7 0%,transparent 55%),#f5faff;color:#12345b;font-family:inherit";
+    overlay.innerHTML = `<div style="width:min(100%,420px);max-height:100%;box-sizing:border-box;padding:clamp(12px,3vh,28px) 18px;text-align:center;border:1px solid #b6d6f4;border-radius:28px;background:linear-gradient(142deg,#ffffffef 0%,#ffffffd9 25%,#ebf6ffcc 48%,#c9e3ffdc 51%,#f8fcffef 72%,#ffffffeb 96%);backdrop-filter:blur(24px);box-shadow:inset 0 3px 3px #fff,inset 0 -5px 9px #81b4df55,0 18px 30px -12px #28599288,0 6px 14px #315d9340;display:flex;flex-direction:column;align-items:center;gap:clamp(5px,1.5vh,14px)">
+    <img src="as-infotech-logo.png" alt="A.S INFOTECH" style="width:clamp(76px,18dvh,132px);height:clamp(76px,18dvh,132px);object-fit:contain;filter:drop-shadow(0 4px 8px #6ba9db88)">
+    <strong style="font-size:clamp(19px,3.5vh,27px);color:#800040;font-weight:850;letter-spacing:.5px">AS AADHAAR DESK</strong>
+    <div style="font-size:12px;letter-spacing:3px;color:#a00075;font-weight:800">WELCOME</div>
+    <strong data-welcome-name style="font-size:clamp(26px,5vh,40px);color:#b00085;font-weight:900;overflow-wrap:anywhere"></strong>
+    <div style="color:#137a45;font-size:12px;font-weight:750">✓ Login Successful</div>
+    <svg width="128" height="128" viewBox="0 0 200 200" aria-hidden="true" style="max-height:24dvh;overflow:visible">
+      <defs>
+        ${["#ed254e","#ff8811","#e8bc16","#16b86a","#168ce6","#5041c9","#c12acb"].map((c,i)=>`<linearGradient id="welcomeGem${i}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".25" stop-color="${c}" stop-opacity=".3"/><stop offset=".5" stop-color="${c}"/><stop offset=".8" stop-color="${c}" stop-opacity=".75"/><stop offset="1" stop-color="#fff"/></linearGradient>`).join("")}
+        <linearGradient id="welcomeDigitGlass" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffe3fa"/><stop offset=".23" stop-color="#ff83dc"/><stop offset=".48" stop-color="#d50091"/><stop offset=".52" stop-color="#85004e"/><stop offset=".8" stop-color="#e82cb0"/><stop offset="1" stop-color="#78004c"/></linearGradient>
+      </defs>
+      <g data-gems style="transform-origin:100px 100px;animation:welcomeGemSpin 3s linear infinite">
+      ${["#ed254e","#ff8811","#e8bc16","#16b86a","#168ce6","#5041c9","#c12acb"].map((c,i)=>`<g transform="translate(${100+74*Math.sin(i*2*Math.PI/7)} ${100-74*Math.cos(i*2*Math.PI/7)}) rotate(${i*360/7})"><path d="M-12 -8 L-6 -14 L7 -14 L13 -5 L9 10 L0 15 L-11 8Z" fill="${c}" opacity=".25" transform="translate(1 4)"/><path d="M-12 -8 L-6 -14 L7 -14 L13 -5 L9 10 L0 15 L-11 8Z" fill="url(#welcomeGem${i})" stroke="${c}"/><path d="M-6 -14 L7 -14 L5 -5 L-5 -5Z" fill="#fff" opacity=".9"/><path d="M7 -14 L13 -5 L9 10 L4 5 L5 -5Z" fill="${c}"/><path d="M-5 -5 L5 -5 L4 5 L-4 5Z" fill="#fff" opacity=".48"/><path d="M-12 -8 L-6 -14 L7 -14 M-5 -5 L-4 5 L0 15" stroke="#fff" stroke-width="1.5" fill="none"/></g>`).join("")}
+      </g><g data-digits></g>
+    </svg>
+    <style>@keyframes welcomeGemSpin{to{transform:rotate(360deg)}} </style>
+    <strong data-loading-label style="font-size:14px;color:#365879;font-weight:650">Loading your workspace...</strong>
+    <div style="font-size:12px;color:#752d65">Please wait a few seconds</div>
+    <div style="font-size:9px;letter-spacing:2px;color:#294665">SECURE • FAST • RELIABLE</div></div>`;
+    overlay.querySelector("[data-welcome-name]").textContent = name || "Welcome";
+    document.body.appendChild(overlay);
+    const started = performance.now();
+    const label = overlay.querySelector("[data-loading-label]");
+    const digits = overlay.querySelector("[data-digits]");
+    const ns = "http://www.w3.org/2000/svg";
+    const segments = ["4,0 36,0 40,4 36,9 4,9 0,4","36,5 40,9 40,34 36,38 31,34 31,10","36,40 40,44 40,69 36,73 31,69 31,45","4,70 36,70 40,75 36,79 4,79 0,75","4,40 9,45 9,69 4,73 0,69 0,44","4,5 9,10 9,34 4,38 0,34 0,9","5,35 35,35 39,39 35,44 5,44 1,39"];
+    const codes = ["012345","12","01643","01623","5612","05623","056423","012","0123456","012356"];
+    function draw(value, delay) {
+      const g = document.createElementNS(ns,"g");
+      const str = String(value);
+      const scale = str.length > 1 ? .94 : 1.12;
+      g.setAttribute("transform","translate("+(100-(str.length*46-6)*scale/2)+" "+(100-39.5*scale)+") scale("+scale+")");
+      g.style.opacity="0";
+      for(let j=0;j<str.length;j++){
+        const n=Number(str[j]);
+        const cell=document.createElementNS(ns,"g");
+        cell.setAttribute("transform","translate("+(j*46)+" 0)");
+        for(const k of codes[n] || ""){
+          const poly=document.createElementNS(ns,"polygon");
+          poly.setAttribute("points",segments[Number(k)]);
+          poly.setAttribute("fill","url(#welcomeDigitGlass)");
+          poly.setAttribute("stroke","#a00071");
+          poly.setAttribute("stroke-width",".7");
+          cell.appendChild(poly);
+        }
+        g.appendChild(cell);
+      }
+      digits.appendChild(g);
+      if(g.animate) g.animate([{opacity:1},{opacity:1,offset:.999},{opacity:0}],{duration:1000,delay,fill:"none"});
+      return g;
+    }
+    const animated = typeof digits.animate === "function";
+    if(animated) for(let i=0;i<estimate;i++) draw(estimate-i,i*1000);
+    let last = -1;
+    const timer = setInterval(()=>{
+      const remaining=Math.max(0,estimate-Math.floor((performance.now()-started)/1000));
+      if(!animated && remaining!==last && remaining){digits.replaceChildren();draw(remaining,0).style.opacity="1";}
+      if(!remaining) label.textContent="Finalizing workspace...";
+      last=remaining;
+    },100);
+    if(!animated) draw(estimate,0).style.opacity="1";
+    return (completed = false) => {
+      clearInterval(timer);
+      if (completed) {
+        try { localStorage.setItem("asLoginLoadSeconds", String((performance.now() - started) / 1000)); } catch (_) {}
+      }
+      overlay.remove();
+    };
+  }
+
   async function handleLogin(e) {
     e.preventDefault();
-    const role = document.querySelector('input[name="loginRole"]:checked')?.value || "STAFF";
-    const loginIdentity = document.getElementById("loginMobileNumber").value.trim();
-    const staffId = role === "ADMIN" ? "" : loginIdentity.toLowerCase();
-    const mobileNumber = normalizeMobileNumber(role === "ADMIN" ? loginIdentity : document.getElementById("loginStaffMobile").value);
-    
-    const pin = document.getElementById("loginPin").value.trim();
+    const pinInput = document.getElementById("loginPin");
+    const pin = String(pinInput?.value || "");
     const errEl = document.getElementById("loginError");
     const button = document.getElementById("loginBtn");
     errEl.classList.add("hidden");
-
-    if (!loginIdentity || (role !== "ADMIN" && !mobileNumber) || (role === "ADMIN" && !pin)) {
-      errEl.textContent = role === "ADMIN" ? "Please enter admin mobile number and PIN." : "Please enter Staff ID and mobile number.";
+    if (!/^[0-9]{4}$/.test(pin)) {
+      errEl.textContent = "Please enter your 4-digit PIN.";
       errEl.classList.remove("hidden");
       return;
     }
-
     button.disabled = true;
     button.textContent = "Logging in…";
+    let closeWelcome = null;
+    let loginCompleted = false;
     try {
-      const result = await callCloudApi("login", null, { mobileNumber, staffId, pin, role });
+      const result = await callCloudApi("login", null, { pin });
       sessionStorage.setItem(CLOUD_SESSION_KEY, result.sessionToken);
       const profile = result.profile || {};
-      if (String(profile.role || "").toUpperCase() !== role) throw new Error("The server did not confirm the selected role.");
-      const merged = applyCloudData(result.data || {}, profile);
+      const role = String(profile.role || "").toUpperCase();
+      if (!["ADMIN", "STAFF"].includes(role)) throw new Error("The server returned an invalid account role.");
+      button.textContent = "Loading workspace…";
+      closeWelcome = showLoginLoadingWelcome(role === "ADMIN" ? "Dulcis Puer Rex" : profile.name);
+      if (pinInput) { pinInput.value = ""; pinInput.blur(); }
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const revision = await getSnapshotRevision();
+      let merged;
+      if (snapshotIsCurrent(profile, revision)) {
+        merged = { staff: readJSON(STORAGE_KEYS.STAFF, []) };
+      } else {
+        const data = await loadCloudPages();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        merged = applyCloudData(data, profile);
+        rememberVerifiedSnapshot(profile, revision, data, merged);
+      }
+      cloudSharedLastRefreshAt = Date.now();
+      cloudAgentLastRefreshAt = Date.now();
       removeRetiredPlaceholderAssociates();
       const matched = role === "ADMIN" ? profile : merged.staff.find((staff) =>
-        String(staff.customId || "").trim().toLowerCase() === staffId && normalizeMobileNumber(staff.mobileNumber || staff.id) === mobileNumber
+        String(staff.id || "") === String(profile.id || "") ||
+        String(staff.customId || "").trim().toLowerCase() === String(profile.customId || "").trim().toLowerCase()
       );
-      if (!matched) throw new Error("Staff login succeeded but the staff profile was not returned.");
+      if (!matched) throw new Error("Login succeeded but the Staff profile was not returned.");
       writeJSON(STORAGE_KEYS.CURRENT_STAFF, {
-        id: matched.id,
-        name: matched.name,
-        mobileNumber: matched.mobileNumber || matched.id,
-        bankName: matched.bankName || matched.bank || "",
-        branchName: matched.branchName || matched.branch || "",
-        bank: matched.bankName || matched.bank || "",
-        branch: matched.branchName || matched.branch || "",
+        id: matched.id || profile.id,
+        name: matched.name || profile.name,
+        mobileNumber: matched.mobileNumber || profile.mobileNumber || matched.id,
+        bankName: matched.bankName || matched.bank || profile.bankName || "",
+        branchName: matched.branchName || matched.branch || profile.branchName || "",
+        bank: matched.bankName || matched.bank || profile.bankName || "",
+        branch: matched.branchName || matched.branch || profile.branchName || "",
         photo: matched.photo || "",
         role
       });
       adminUnlocked = role === "ADMIN";
       adminSessionPin = role === "ADMIN" ? "SESSION" : "";
       document.getElementById("loginForm").reset();
-      queueCloudAutoSync(1800);
-      showToast(`Welcome, ${role === "ADMIN" ? "Dulcis Puer Rex" : matched.name}! Shared data is loaded.`);
+      showToast(`Welcome, ${role === "ADMIN" ? "Dulcis Puer Rex" : matched.name}! D1 data loaded.`);
       const staffWelcomeName = document.getElementById("staffWelcomeName");
       if (staffWelcomeName && role === "ADMIN") staffWelcomeName.textContent = "Dulcis Puer Rex";
       const adminWelcomeName = document.getElementById("adminWelcomeName");
       if (adminWelcomeName) adminWelcomeName.textContent = "Dulcis Puer Rex";
       if (role === "ADMIN") {
-        // Admin uses only the Admin Panel; do not render or expose any main-app dashboard page.
         updateAuthUI();
         document.getElementById("staffWelcomeScreen")?.classList.add("hidden");
         document.querySelectorAll("#mainApp .tab-panel").forEach(panel => panel.classList.add("hidden"));
@@ -1778,23 +1960,27 @@ function ensureAgentRegistered(agentName) {
         document.getElementById("bottomNav")?.classList.add("hidden");
         document.getElementById("adminStartChoiceModal")?.classList.add("hidden");
         document.getElementById("adminPanelModal").classList.remove("hidden");
-        showAdminHome();
+        switchAdminTab("viewdesk");
       } else {
         switchMainTab("dashboard");
         updateAuthUI();
       }
+      loginCompleted = true;
     } catch (error) {
       sessionStorage.removeItem(CLOUD_SESSION_KEY);
       localStorage.removeItem(STORAGE_KEYS.CURRENT_STAFF);
       errEl.textContent = error.message || String(error);
       errEl.classList.remove("hidden");
     } finally {
+      if (closeWelcome) closeWelcome(loginCompleted);
       button.disabled = false;
       button.textContent = "Login";
+      if (pinInput) pinInput.value = "";
     }
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    try { await callCloudApi("logout"); } catch (error) { console.warn("D1 logout request failed:", error); }
     sessionStorage.removeItem(CLOUD_SESSION_KEY);
     localStorage.removeItem(STORAGE_KEYS.CURRENT_STAFF);
     adminUnlocked = false;
@@ -1835,6 +2021,7 @@ function ensureAgentRegistered(agentName) {
     }
     document.getElementById("deskSyncFooter").classList.toggle("hidden", tabName !== "entry" || !getCurrentStaff());
 
+    if (tabName === "entry") switchEntryMode("agent");
     const activeUser = getCurrentStaff();
     if (activeUser && activeUser.role !== "ADMIN" && tabName === "salary") tabName = "view";
     if (tabName === "dashboard") {
@@ -2076,8 +2263,8 @@ function handleAgentEntrySubmit(e) {
       dateKey: todayDateKey(),
       staffId: staff.id,
       staffName: staff.name,
-      bankName: staff.bank,
-      branchName: staff.branch
+      bankName: staff.bankName || staff.bank || "",
+      branchName: staff.branchName || staff.branch
     };
 
     migrateMunnaAssociateAlias();
@@ -2109,7 +2296,7 @@ function handleAgentEntrySubmit(e) {
 
     updateCounters();
     populateAgentDatalist();
-    showToast("Associate Entry saved!");
+    showToast("Associate Entry saved on this device · Pending Cloud Sync.");
   }
 
   function handleBankEntrySubmit(e) {
@@ -2154,8 +2341,8 @@ function handleAgentEntrySubmit(e) {
       dateKey: todayDateKey(),
       staffId: staff.id,
       staffName: staff.name,
-      bankName: staff.bank,
-      branchName: staff.branch
+      bankName: staff.bankName || staff.bank || "",
+      branchName: staff.branchName || staff.branch
     };
 
     const entries = readJSON(STORAGE_KEYS.ENTRIES, []);
@@ -2166,7 +2353,7 @@ function handleAgentEntrySubmit(e) {
     document.getElementById("formBankEntry").reset();
     clearWorkChips("bankWorkChips");
     updateCounters();
-    showToast("Bank Entry saved!");
+    showToast("Bank Entry saved on this device · Pending Cloud Sync.");
   }
 
   let currentBglSlipName = "";
@@ -2239,6 +2426,13 @@ function handleAgentEntrySubmit(e) {
       return;
     }
 
+    // BGL slips are mandatory. Prevent saving without an attached, fully loaded file.
+    if(!currentBglSlipData || !currentBglSlipName){
+      showToast("BGL Slip photo or PDF is required. Attach a slip before saving.", "error");
+      document.getElementById("bglSlipFile")?.focus();
+      return;
+    }
+
     const bglAmountRaw = document.getElementById("bglAmount").value;
     const bglDepositRaw = document.getElementById("bglDeposit").value;
 
@@ -2265,8 +2459,8 @@ function handleAgentEntrySubmit(e) {
       dateKey: todayDateKey(),
       staffId: staff.id,
       staffName: staff.name,
-      bankName: staff.bank,
-      branchName: staff.branch
+      bankName: staff.bankName || staff.bank || "",
+      branchName: staff.branchName || staff.branch
     };
 
     const entries = readJSON(STORAGE_KEYS.ENTRIES, []);
@@ -2279,13 +2473,25 @@ function handleAgentEntrySubmit(e) {
       return;
     }
 
+    // Send the attached slip directly to Telegram; no photo is uploaded to D1.
+    if(entry.slipData && sessionStorage.getItem(CLOUD_SESSION_KEY)){
+      fetch("/api/bgl-slip",{
+        method:"POST",
+        headers:{"Content-Type":"application/json","Authorization":"Bearer "+sessionStorage.getItem(CLOUD_SESSION_KEY)},
+        body:JSON.stringify({slipData:entry.slipData,slipName:entry.slipName,bglAmount:entry.bglAmount,bglDeposit:entry.bglDeposit})
+      }).then(async response=>{
+        if(!response.ok)throw new Error((await response.json()).message||"Telegram upload failed");
+      }).catch(error=>{
+        showToast("BGL slip Telegram upload failed: "+String(error.message||error),"error");
+      });
+    }
     document.getElementById("formBglEntry").reset();
     currentBglSlipName = "";
     currentBglSlipData = "";
     currentBglSlipLoading = false;
     document.getElementById("bglSlipPreview").classList.add("hidden");
     updateCounters();
-    showToast("BGL Entry saved!");
+    showToast("BGL Entry saved on this device · Pending Cloud Sync.");
   }
 
   function updateExpenseTotal() {
@@ -2334,8 +2540,8 @@ function handleAgentEntrySubmit(e) {
       dateKey: selectedDate,
       staffId: staff.id,
       staffName: staff.name,
-      bankName: staff.bank,
-      branchName: staff.branch
+      bankName: staff.bankName || staff.bank || "",
+      branchName: staff.branchName || staff.branch
     };
     const entries = readJSON(STORAGE_KEYS.ENTRIES, []);
     if (confirmDuplicateEntryBeforeSave(entry, entries, "formExpenseEntry")) return;
@@ -2353,7 +2559,7 @@ function handleAgentEntrySubmit(e) {
     });
     updateExpenseTotal();
     updateCounters();
-    showToast("Expenses saved!");
+    showToast("Expenses saved on this device · Pending Cloud Sync.");
   }
 
   // ---------- View Tab Logic ----------
@@ -2363,12 +2569,50 @@ function handleAgentEntrySubmit(e) {
   }
   function renderCrystalRecord(e) {
     const user = getCurrentStaff(), admin=String(user?.role).toUpperCase()==="ADMIN";
+    const canEdit=crystalCanEdit(e,user);
     const rejected=e.status==="Rejected";
     const title=e.customerName || (e.type==="bgl"?"BGL":e.type==="expense"?"Expenses":"Entry");
     const work=(Array.isArray(e.workDetails)?e.workDetails:[e.workDetails]).filter(Boolean).join(", ");
+    const entryDate = String(e.dateKey || e.date || e.createdAt || "").slice(0, 10);
+    const dateLabel = /^\d{4}-\d{2}-\d{2}$/.test(entryDate) ? entryDate.split("-").reverse().join("/") : "Date unavailable";
     const detail=e.type==="agent"?[work,e.agentName]:e.type==="bank"?[work]:e.type==="bgl"?["Amount "+formatMoney(e.bglAmount),"Deposit "+formatMoney(e.bglDeposit)]:["Total "+formatMoney(e.total)];
-    return '<article class="crystal-record '+(rejected?"record-rejected":e.type==="agent"?"record-executed":"record-"+e.type)+'"><strong>'+escapeHtml(title)+'</strong>'+detail.filter(Boolean).map(v=>'<span>'+escapeHtml(v)+'</span>').join("")+'<div class="crystal-record-actions">'+(crystalCanEdit(e,user)?'<button type="button" data-edit-entry="'+escapeHtml(e.id)+'">Edit</button>':'')+(admin?'<button type="button" data-delete-entry="'+escapeHtml(e.id)+'">Delete</button>':'')+(e.slipData?'<button type="button" data-download-slip="'+escapeHtml(e.id)+'">Slip</button>':'')+'</div></article>';
+    return '<article class="crystal-record '+(rejected?"record-rejected":e.type==="agent"?"record-executed":"record-"+e.type)+'"'+(canEdit?' data-card-edit="'+escapeHtml(e.id)+'" tabindex="0" role="button" aria-label="Open actions for '+escapeHtml(title)+'" style="cursor:pointer"':'')+'><strong style="font-size:18px;font-weight:850;line-height:1.2">'+escapeHtml(title)+'</strong><span class="crystal-entry-date" style="font-size:12px;font-weight:750;color:#f4ce73">Date: '+escapeHtml(dateLabel)+'</span>'+ (e.type==="agent"?'<span style="font-size:12px;line-height:1.25;overflow-wrap:anywhere">'+escapeHtml(detail.filter(Boolean).join(" • "))+'</span>':detail.filter(Boolean).map(v=>'<span>'+escapeHtml(v)+'</span>').join(""))+'<div class="crystal-record-actions"'+(admin?' style="display:none!important"':'')+'>'+(admin?'<button type="button" data-edit-entry="'+escapeHtml(e.id)+'">Edit</button>':'')+(admin?'<button type="button" data-delete-entry="'+escapeHtml(e.id)+'">Delete</button>':'')+(e.slipData?'<button type="button" data-download-slip="'+escapeHtml(e.id)+'">Slip</button>':'')+'</div></article>';
   }
+  document.addEventListener("click", event=>{
+    const target=event.target instanceof Element?event.target:null;
+    if(!target || target.closest("button,a,input,select,textarea")) return;
+    const card=target.closest(".crystal-record[data-card-edit]");
+    if(card) activateCrystalCard(card);
+  });
+  document.addEventListener("keydown", event=>{
+    const card=event.target instanceof Element?event.target.closest(".crystal-record[data-card-edit]"):null;
+    if(card && event.target===card && (event.key==="Enter"||event.key===" ")){
+      event.preventDefault(); activateCrystalCard(card);
+    }
+  });
+  function activateCrystalCard(card) {
+    if (!card.closest("#adminViewDeskHost")) { editEntryRecord(card.dataset.cardEdit); return; }
+    const actions=card.querySelector(".crystal-record-actions");
+    if(!actions) return;
+    const open=actions.style.getPropertyValue("display")==="flex";
+    card.closest("#adminViewDeskHost").querySelectorAll(".crystal-record-actions").forEach(el=>el.style.setProperty("display","none","important"));
+    if(!open) actions.style.setProperty("display","flex","important");
+  }
+  const compactAdminRecordsStyle=document.createElement("style");
+  compactAdminRecordsStyle.textContent=`
+    html body #adminPanelModal#adminPanelModal #adminViewDeskHost#adminViewDeskHost .crystal-record {
+      min-height:0!important;height:auto!important;padding:7px 9px!important;gap:3px!important;
+      border-radius:12px!important;justify-content:flex-start!important;
+    }
+    html body #adminPanelModal#adminPanelModal #adminViewDeskHost#adminViewDeskHost .crystal-record.record-executed {border-left:5px solid #12a574!important}
+    html body #adminPanelModal#adminPanelModal #adminViewDeskHost#adminViewDeskHost .crystal-record.record-rejected {border-left:5px solid #e33b50!important}
+    html body #adminPanelModal#adminPanelModal #adminViewDeskHost#adminViewDeskHost .crystal-record>strong {font-size:15px!important;line-height:1.15!important;margin:0!important}
+    html body #adminPanelModal#adminPanelModal #adminViewDeskHost#adminViewDeskHost .crystal-record>span {font-size:11px!important;line-height:1.2!important;margin:0!important}
+    html body #adminPanelModal#adminPanelModal #adminViewDeskHost#adminViewDeskHost .crystal-record-actions {gap:5px!important;margin:2px 0 0!important;min-height:0!important}
+    html body #adminPanelModal#adminPanelModal #adminViewDeskHost#adminViewDeskHost .crystal-record-actions button {min-height:25px!important;padding:3px 8px!important;font-size:11px!important}
+    html body #adminPanelModal#adminPanelModal #adminViewDeskHost#adminViewDeskHost #totalEntriesContainer {gap:6px!important;grid-auto-rows:auto!important;align-items:start!important}
+  `;
+  document.head.appendChild(compactAdminRecordsStyle);
   function getFilteredTotalEntries() {
     const entries = readJSON(STORAGE_KEYS.ENTRIES, []);
     const dateFilter = document.getElementById("filterEntryDate").value;
@@ -2380,6 +2624,8 @@ function handleAgentEntrySubmit(e) {
       if (crystalRecordType !== "all" && e.type !== crystalRecordType) return false;
       if (search) {
         const hay = [
+          e.type,
+          e.type === "agent" ? "Associate" : e.type === "expense" ? "Expenses" : e.type === "bgl" ? "BGL" : e.type === "bank" ? "Bank" : "",
           e.customerName,
           e.agentName,
           e.staffName,
@@ -2526,7 +2772,7 @@ function handleAgentEntrySubmit(e) {
     if (associateReportSelect && updated.type === "agent" && updated.agentName) {
       associateReportSelect.value = String(updated.agentName).trim();
     }
-    showToast("Entry updated successfully. Cloud sync queued.");
+    showToast("Entry updated on this device · Pending Cloud Sync.");
     return true;
   }
 
@@ -2711,7 +2957,8 @@ function handleAgentEntrySubmit(e) {
       showToast("Entry not found.", "error");
       return;
     }
-    openConfirm("Permanently delete this entry? This cannot be undone.", () => {
+    openConfirm("Permanently delete this entry? This cannot be undone.", async () => {
+      let result;try{result=await callCloudApi("deleteEntry",{id:entryId});}catch(error){showToast(error.message||"Delete failed","error");return;}
       const latest = readJSON(STORAGE_KEYS.ENTRIES, []);
       const next = latest.filter((item) => String(item.id) !== String(entryId));
       if (next.length === latest.length) {
@@ -2721,10 +2968,12 @@ function handleAgentEntrySubmit(e) {
       writeJSON(STORAGE_KEYS.ENTRIES, next);
       updateCounters();
       refreshAllViews();
-      showToast("Entry deleted. Cloud sync queued.");
+      showToast(result.sheetSync?.pending||result.sheetSync?.busy?"Entry deleted from D1. Sheet sync pending.":"Entry deleted from D1. Check Sheet1.");
     });
   }
 
+  let totalViewLimit = 50;
+  let totalViewFilterKey = "";
   function renderTotalView() {
     const allEntries = readJSON(STORAGE_KEYS.ENTRIES, []);
     const today = todayDateKey();
@@ -2746,12 +2995,16 @@ function handleAgentEntrySubmit(e) {
       const timeB = new Date(b.timestamp || b.dateKey || 0).getTime() || 0;
       return timeB - timeA;
     });
+    const filterKey = [document.getElementById("filterEntryDate").value, document.getElementById("filterEntrySearch").value, crystalRecordType].join("|");
+    if (filterKey !== totalViewFilterKey) { totalViewFilterKey = filterKey; totalViewLimit = 50; }
     const container = document.getElementById("totalEntriesContainer");
     if (filtered.length === 0) {
       container.innerHTML = `<div class="empty-state">No entries found for the selected filter.</div>`;
     } else {
-      container.innerHTML = filtered.map(renderCrystalRecord).join("");
+      container.innerHTML = filtered.slice(0, totalViewLimit).map(renderCrystalRecord).join("") + (filtered.length > totalViewLimit ? '<button type="button" id="showMoreEntriesBtn" class="btn btn-outline btn-block">Show more entries</button>' : "");
       bindEntryActionButtons(container);
+      const more = container.querySelector("#showMoreEntriesBtn");
+      if (more) more.addEventListener("click", () => { totalViewLimit += 50; renderTotalView(); });
     }
   }
 
@@ -3495,7 +3748,7 @@ function handleAgentEntrySubmit(e) {
     // Official app logo from the repository.
     try {
       const logo = new Image();
-      logo.src = "A.S.jpg";
+      logo.src = "as-infotech-logo.png";
       await new Promise((resolve, reject) => {
         logo.onload = resolve;
         logo.onerror = reject;
@@ -3941,7 +4194,7 @@ function handleAgentEntrySubmit(e) {
       agentWork.sort((a, b) => new Date(a.entry.timestamp) - new Date(b.entry.timestamp));
       let remainingPayments = agentPayments;
       agentWork.forEach(({ entry, group }) => {
-        const workAmount = getEntryAmount(entry, statsMap);
+        const workAmount = entry.legacySettled === true ? 0 : getEntryAmount(entry, statsMap);
         const allocated = Math.min(workAmount, remainingPayments);
         group.paid += allocated;
         group.due += workAmount - allocated;
@@ -4702,7 +4955,7 @@ function handleAgentEntrySubmit(e) {
       staffMobileNumber: staff.mobileNumber || staff.id || "",
       staffName: staff.name,
       bankName: staff.bankName || staff.bank || "",
-      branchName: staff.branchName || staff.branch || ""
+      branchName: staff.branchName || staff.branchName || staff.branch || ""
     });
     writeJSON(STORAGE_KEYS.PAYMENTS, payments);
 
@@ -4764,6 +5017,10 @@ function handleAgentEntrySubmit(e) {
     document.getElementById("staffPhotoPreview").src = "";
     document.getElementById("staffPhotoPreview").classList.add("hidden");
     document.getElementById("staffPhotoHint").textContent = "A compressed photo is saved with the staff profile.";
+    document.getElementById("staffBranchFields").classList.remove("hidden");
+    document.getElementById("staffPinFields").classList.remove("hidden");
+    document.getElementById("staffAppPin").required=true;
+    document.getElementById("staffAppPin").placeholder="Enter 4-digit PIN";
     document.getElementById("staffFormHeading").textContent = "Add New Staff";
     document.getElementById("saveStaffBtn").textContent = "Add Staff";
     document.getElementById("cancelEditStaffBtn").classList.add("hidden");
@@ -4899,8 +5156,8 @@ function handleAgentEntrySubmit(e) {
       id: uid(),
       staffId: staff.id,
       staffName: staff.name,
-      bankName: staff.bank,
-      branchName: staff.branch,
+      bankName: staff.bankName || staff.bank || "",
+      branchName: staff.branchName || staff.branch,
       dateKey,
       worked: true,
       timestamp: new Date().toISOString()
@@ -5101,10 +5358,10 @@ function handleAgentEntrySubmit(e) {
     container.innerHTML=`<div class="admin-item admin-master-select"><label for="adminStaffSelect">Select Staff</label><select id="adminStaffSelect" data-staff-select><option value="">-- Select Staff --</option>${list.map(s=>`<option value="${escapeHtml(s.id)}" ${chosen&&chosen.id===s.id?"selected":""}>${escapeHtml(s.name)} · ${escapeHtml(s.mobileNumber||s.id)}</option>`).join("")}</select></div>
     ${chosen?`<div class="admin-item admin-selected-profile"><div class="entry-top admin-staff-selected-heading"><strong>${escapeHtml(chosen.name)}</strong><div class="admin-item-actions"><button type="button" class="btn btn-outline btn-xs" data-edit-staff="${escapeHtml(chosen.id)}">Edit</button><button type="button" class="btn btn-danger btn-xs" data-del-staff="${escapeHtml(chosen.id)}">Delete</button><button type="button" class="btn btn-warning btn-xs" data-toggle-staff="${escapeHtml(chosen.id)}">${["Inactive","Blocked"].includes(chosen.status)?"Activate":"Inactive"}</button></div></div><div class="entry-meta">Status: ${escapeHtml(chosen.status||"Active")}</div><div class="entry-meta">Mobile: ${escapeHtml(chosen.mobileNumber||chosen.id)}</div><div class="entry-meta">Bank: ${escapeHtml(chosen.bankName||chosen.bank||"")} · Branch: ${escapeHtml(chosen.branchName||chosen.branch||"")}</div><div class="entry-meta">Daily salary rate: ${formatMoney(chosen.salaryDailyRate??((Number(chosen.salaryMonthly)||0)/30))}/day</div></div>`:`<div class="empty-state">Select a staff member to manage.</div>`}<button type="button" class="btn btn-primary btn-block admin-add-master-btn" id="adminAddStaffFromManage">＋ Add Staff</button>`;
     container.querySelector("[data-staff-select]")?.addEventListener("change",renderAdminStaffList);
-    container.querySelector("#adminAddStaffFromManage")?.addEventListener("click",()=>switchStaffManagementView("add"));
+    container.querySelector("#adminAddStaffFromManage")?.addEventListener("click",()=>{resetStaffForm();switchStaffManagementView("add");});
   }
 
-  function handleAdminStaffSubmit(e) {
+  async function handleAdminStaffSubmit(e) {
     e.preventDefault();
     const errEl = document.getElementById("adminStaffError");
     errEl.classList.add("hidden");
@@ -5126,6 +5383,20 @@ function handleAgentEntrySubmit(e) {
     const role = "STAFF";
     const photo = document.getElementById("staffPhotoData").value;
 
+    if(!originalId){
+      const pinEl=document.getElementById("staffAppPin"),btn=document.getElementById("saveStaffBtn");
+      btn.disabled=true;
+      try{
+        const result=await callCloudApi("createStaff",{name,mobileNumber,bankName,branchName,salaryDailyRate,pin:pinEl.value});
+        const list=readJSON(STORAGE_KEYS.STAFF,[]).filter(s=>s.id!==result.staff.id);
+        list.push(result.staff);
+        writeJSON(STORAGE_KEYS.STAFF,list);
+        resetStaffForm();switchStaffManagementView("manage");
+        showToast("Staff created successfully.");
+      }catch(error){errEl.textContent=error.message;errEl.classList.remove("hidden");}
+      finally{pinEl.value="";btn.disabled=false;}
+      return;
+    }
     if (!customId || !name || !mobileNumber || !bankName || !branchName || !Number.isFinite(salaryDailyRate) || salaryDailyRate < 0) {
       errEl.textContent = "Name, mobile number, bank, branch and valid daily salary are required.";
       errEl.classList.remove("hidden");
@@ -5164,6 +5435,11 @@ function handleAgentEntrySubmit(e) {
     }
 
     if (originalId) {
+      const pinEl=document.getElementById("staffAppPin");
+      if(pinEl.value){
+        if(!/^[0-9]{4}$/.test(pinEl.value)){errEl.textContent="PIN must contain exactly 4 digits.";errEl.classList.remove("hidden");return;}
+        try{await callCloudApi("setStaffPin",{staffId:originalId,pin:pinEl.value});}catch(error){errEl.textContent=error.message;errEl.classList.remove("hidden");return;}finally{pinEl.value="";}
+      }
       staffList[originalIndex] = {
         ...staffList[originalIndex],
         customId,
@@ -5245,17 +5521,25 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
       if(name&&key&&!deleted.has(key)&&!agents[key]) recovered[key]={name,rate:key===normalizeKey("Pranab")?230:key===normalizeKey("Munna P")?200:250};
     });
     const activeAgents={...agents,...recovered};
+    let ratesRepaired=Object.keys(recovered).length>0;
+    for(const [key,profile] of Object.entries(activeAgents)){
+      if(!profile||deleted.has(normalizeKey(key)))continue;
+      const n=normalizeKey(profile.name||key);
+      if(!Number.isFinite(Number(profile.rate))||Number(profile.rate)<=0){
+        activeAgents[key]={...profile,rate:n==="pranab"?230:(n==="munna p"||n==="munna")?200:250};
+        ratesRepaired=true;
+      }
+    }
+    if(ratesRepaired&&adminUnlocked){writeJSON(STORAGE_KEYS.AGENTS,activeAgents);queueCloudAutoSync(300);}
     const sorted=Object.entries(activeAgents).filter(([k,v])=>v&&!deleted.has(normalizeKey(k))).sort((a,b)=>String(a[1].name||a[0]).localeCompare(String(b[1].name||b[0])));
     const box=document.getElementById("adminAgentRatesList"), prior=box.querySelector("[data-associate-select]")?.value||"", chosen=sorted.find(([k])=>k===prior), editing=box.dataset.editingAssociate==="1"&&!!chosen, item=editing?chosen[1]:{};
     box.innerHTML=`<div class="admin-item admin-master-select"><label for="adminAssociateSelect">Select Assoc.</label><select id="adminAssociateSelect" data-associate-select><option value="">-- Select Assoc. --</option>${sorted.map(([k,v])=>`<option value="${escapeHtml(k)}" ${chosen&&chosen[0]===k?"selected":""}>${escapeHtml(v.name||k)}</option>`).join("")}</select></div>
     <button type="button" class="btn btn-outline btn-block admin-edit-master-btn" id="adminEditAssociateBtn" disabled>Edit Associate</button>
-    ${chosen?`<div class="admin-item admin-selected-profile"><div class="entry-top"><strong>${escapeHtml(chosen[1].name||chosen[0])}</strong><span class="badge badge-agent">Rate: ${formatMoney(chosen[1].rate||0)}</span></div><div class="entry-meta">Mobile: ${escapeHtml(chosen[1].mobileNumber||"Not added")}</div><div class="entry-meta">Address: ${escapeHtml(chosen[1].address||"Not added")}</div><div class="entry-meta">Discount: ${associateDiscountPercent(chosen[1].rate||0).toFixed(2)}%</div></div>`:"<div class='empty-state'>No associates added yet. Add your first Associate below.</div>"}
+    ${chosen?`<div class="admin-item admin-selected-profile"><div class="entry-top"><strong>${escapeHtml(chosen[1].name||chosen[0])}</strong><span class="badge badge-agent">Rate: ${formatMoney(chosen[1].rate||0)}</span></div></div>`:"<div class='empty-state'>No associates added yet. Add your first Associate below.</div>"}
     <button type="button" class="btn btn-primary btn-block admin-add-master-btn ${editing||box.dataset.addAssociateOpen==="1"?"hidden":""}" id="adminAddAssociateBtn">＋ Add Associate</button>
     <form class="admin-form-box admin-associate-form ${editing||box.dataset.addAssociateOpen==="1"?"":"hidden"}" id="adminAssociateForm"><h4>${editing?"Edit Associate":"Add Associate"}</h4><input type="hidden" id="associateOriginalKey" value="${editing?escapeHtml(chosen[0]):""}">
     <div class="form-group"><label for="associateNameInput">Associate Name *</label><input id="associateNameInput" required value="${escapeHtml(item.name||"")}" placeholder="Enter Associate Name"></div>
-    <div class="form-row-2"><div class="form-group"><label for="associateMobileInput">Mobile Number</label><input id="associateMobileInput" type="tel" value="${escapeHtml(item.mobileNumber||"")}" placeholder="Mobile Number"></div><div class="form-group"><label for="associateWhatsappInput">WhatsApp Number</label><input id="associateWhatsappInput" type="tel" inputmode="tel" value="${escapeHtml(item.whatsappNumber||"")}" placeholder="10-digit WhatsApp Number"></div></div><div class="form-group"><label for="associateRateInput">Rate (₹) *</label><input id="associateRateInput" type="number" min="0" step="0.01" required value="${editing?Number(item.rate||0):300}"></div>
-    <div class="form-group"><label for="associateAddressInput">Address</label><textarea id="associateAddressInput" rows="2" placeholder="Associate Address">${escapeHtml(item.address||"")}</textarea></div>
-    <div class="associate-discount-preview">Automatic Discount: <strong id="associateDiscountPreview">${associateDiscountPercent(editing?item.rate||0:300).toFixed(2)}%</strong> <small>(Base ₹300)</small></div>
+    <div class="form-group"><label for="associateRateInput">Rate / Executed Entry (₹) *</label><input id="associateRateInput" type="number" min="0" step="0.01" required value="${editing?Number(item.rate||0):250}"></div>
     <div class="form-row-2"><button type="submit" class="btn btn-primary">${editing?"Update Associate":"Add Associate"}</button>${editing?'<button type="button" class="btn btn-outline" id="cancelAssociateEdit">Cancel</button>':""}</div></form>`;
     box.dataset.editingAssociate=editing?"1":"0";
     box.querySelector("#adminAddAssociateBtn")?.addEventListener("click",()=>{box.dataset.addAssociateOpen="1";renderAdminAgentRatesTab();});
@@ -5264,17 +5548,16 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
     if(associateEditBtn){associateEditBtn.disabled=!chosen;associateEditBtn.addEventListener("click",()=>{if(chosen){box.dataset.editingAssociate="1";renderAdminAgentRatesTab();}});}
     box.querySelector("[data-edit-associate]")?.addEventListener("click",()=>{box.dataset.editingAssociate="1";renderAdminAgentRatesTab();});
     box.querySelector("#cancelAssociateEdit")?.addEventListener("click",()=>{box.dataset.editingAssociate="0";box.dataset.addAssociateOpen="0";renderAdminAgentRatesTab();});
-    const rate=box.querySelector("#associateRateInput");rate?.addEventListener("input",()=>{box.querySelector("#associateDiscountPreview").textContent=associateDiscountPercent(rate.value).toFixed(2)+"%";});
+    const rate=box.querySelector("#associateRateInput");
     box.querySelector("#adminAssociateForm")?.addEventListener("submit",e=>{
       e.preventDefault();if(!adminUnlocked){showToast("Unlock Admin before saving Associate details.","error");return;}
-      const name=document.getElementById("associateNameInput").value.trim(),mobile=normalizeMobileNumber(document.getElementById("associateMobileInput").value),whatsapp=normalizeMobileNumber(document.getElementById("associateWhatsappInput").value),address=document.getElementById("associateAddressInput").value.trim(),newRate=Number(rate.value),oldKey=document.getElementById("associateOriginalKey").value,key=normalizeKey(name);
+      const name=document.getElementById("associateNameInput").value.trim(),newRate=Number(rate.value),oldKey=document.getElementById("associateOriginalKey").value,key=normalizeKey(name);
       if(!name||!Number.isFinite(newRate)||newRate<0){showToast("Enter Associate Name and a valid Rate.","error");return;}
-      if(mobile&&!/^\+?\d{7,15}$/.test(mobile)){showToast("Enter a valid mobile number.","error");return;}if(whatsapp&&!/^\+?\d{10,15}$/.test(whatsapp)){showToast("Enter a valid WhatsApp number (10–15 digits).","error");return;}
-      const data=readJSON(STORAGE_KEYS.AGENTS,{});if(Object.entries(data).some(([k,v])=>k!==oldKey&&v&&normalizeKey(v.name)===key)){showToast("This Associate name already exists.","error");return;}
-      if(oldKey&&oldKey!==key){const old=data[oldKey];if(!old){showToast("Associate not found.","error");return;}delete data[oldKey];data[key]={...old,name,mobileNumber:mobile,whatsappNumber:whatsapp,address,rate:newRate,discountPercent:associateDiscountPercent(newRate)};
+      const data={...activeAgents};if(Object.entries(data).some(([k,v])=>k!==oldKey&&v&&normalizeKey(v.name)===key)){showToast("This Associate name already exists.","error");return;}
+      if(oldKey&&oldKey!==key){const old=data[oldKey];if(!old){showToast("Associate not found.","error");return;}delete data[oldKey];data[key]={...old,name,rate:newRate,discountPercent:associateDiscountPercent(newRate)};
         writeJSON(STORAGE_KEYS.ENTRIES,readJSON(STORAGE_KEYS.ENTRIES,[]).map(x=>x&&x.type==="agent"&&normalizeKey(x.agentName)===normalizeKey(old.name)?{...x,agentName:name}:x));
         writeJSON(STORAGE_KEYS.PAYMENTS,readJSON(STORAGE_KEYS.PAYMENTS,[]).map(x=>x&&normalizeKey(x.agentKey||x.agentName)===normalizeKey(oldKey)?{...x,agentKey:key,agentName:name}:x));
-      }else data[key]={...(data[key]||{}),name,mobileNumber:mobile,whatsappNumber:whatsapp,address,rate:newRate,discountPercent:associateDiscountPercent(newRate),testOnly:false};
+      }else data[key]={...(data[key]||{}),name,rate:newRate,discountPercent:associateDiscountPercent(newRate),testOnly:false};
       writeJSON("as_deleted_associate_keys",readJSON("as_deleted_associate_keys",[]).filter(k=>normalizeKey(k)!==key&&normalizeKey(k)!==normalizeKey(oldKey)));
       writeJSON(STORAGE_KEYS.AGENTS,data);box.dataset.editingAssociate="0";box.dataset.addAssociateOpen="0";queueCloudAutoSync(300);populateAgentDatalist();refreshAllViews();renderAdminAgentRatesTab();showToast(oldKey?"Associate updated successfully.":"Associate added successfully.");
     });
@@ -5340,6 +5623,66 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
       node.classList.add("hidden");
     });
   }
+  // Admin-only fixed viewport pagination; preserve form nodes and their event handlers.
+  let adminPageIndex = 0;
+  let adminPageGroups = [];
+  function refreshAdminPages(reset = true) {
+    const root = document.getElementById("adminPanelModal");
+    const pager = document.getElementById("adminPager");
+    if (!root || root.classList.contains("hidden") || !pager) return;
+    root.querySelectorAll(".admin-page-hidden").forEach(el => el.classList.remove("admin-page-hidden"));
+    const panels = Array.from(root.querySelectorAll(".admin-tab-content")).filter(el => !el.classList.contains("hidden") && getComputedStyle(el).display !== "none");
+    const panel = panels.find(el => el.offsetHeight > 0) || panels[0];
+    if (!panel) { pager.classList.add("hidden"); return; }
+    const available = Math.max(100, panel.clientHeight - 12);
+    const visible = el => !el.classList.contains("hidden") && getComputedStyle(el).display !== "none";
+    const settings = Array.from(panel.querySelectorAll(".settings-detail-panel")).find(visible);
+    let content = settings || panel;
+    // Walk through single outer wrappers until actual page sections are found.
+    for (let depth = 0; depth < 5; depth++) {
+      const children = Array.from(content.children).filter(visible);
+      if (children.length !== 1) break;
+      const child = children[0];
+      if (["FORM","TABLE","TBODY","SELECT","TEXTAREA"].includes(child.tagName)) break;
+      if (child.scrollHeight <= available) break;
+      if (child.children.length < 2) break;
+      content = child;
+    }
+    let children = Array.from(content.children).filter(visible);
+    // If one large form is the only content, page by its direct field groups,
+    // keeping the submit/action controls on the final page.
+    if (children.length === 1 && children[0].tagName === "FORM" && children[0].scrollHeight > available) {
+      content = children[0];
+      children = Array.from(content.children).filter(visible);
+    }
+    const pages = [[]];
+    let used = 0;
+    for (const el of children) {
+      const height = Math.max(el.getBoundingClientRect().height, el.scrollHeight || 0) + 8;
+      if (pages[pages.length - 1].length && used + height > available) {
+        pages.push([]); used = 0;
+      }
+      pages[pages.length - 1].push(el);
+      used += height;
+    }
+    adminPageGroups = pages;
+    if (reset) adminPageIndex = 0;
+    adminPageIndex = Math.max(0, Math.min(adminPageIndex, pages.length - 1));
+    pages.forEach((group, i) => group.forEach(el => el.classList.toggle("admin-page-hidden", i !== adminPageIndex)));
+    pager.classList.toggle("hidden", pages.length <= 1);
+    document.getElementById("adminPageCount").textContent = (adminPageIndex + 1) + " / " + pages.length;
+    document.getElementById("adminPagePrev").disabled = adminPageIndex === 0;
+    document.getElementById("adminPageNext").disabled = adminPageIndex === pages.length - 1;
+  }
+  function scheduleAdminPages() { requestAnimationFrame(() => requestAnimationFrame(() => refreshAdminPages(true))); }
+  document.getElementById("adminPagePrev")?.addEventListener("click", () => { adminPageIndex--; refreshAdminPages(false); });
+  document.getElementById("adminPageNext")?.addEventListener("click", () => { adminPageIndex++; refreshAdminPages(false); });
+  function keepAdminSubnavBelowHeading() {
+    const root = document.getElementById("adminPanelModal");
+    const nav = document.getElementById("adminSubNav");
+    const heading = document.getElementById("adminSectionTop");
+    if (root && nav && heading && heading.parentNode) heading.after(nav);
+  }
   function renderAdminSubNav(groupName, activeTab) {
     const nav = document.getElementById("adminSubNav");
     if (!nav) return;
@@ -5349,6 +5692,7 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
       reports: [{id:"daily",label:"Weekly Closing"},{id:"ledger",label:"Ledger Book"},{id:"reports",label:"Entry Reports"},{id:"withdrawal",label:"Withdrawal"}]
     };
     const items = config[groupName] || [];
+    keepAdminSubnavBelowHeading();
     nav.dataset.group = groupName;
     nav.innerHTML = items.map(item => '<button type="button" class="admin-sub-nav-item" role="tab" data-admin-subtab="' + item.id + '" aria-selected="' + (item.id === activeTab) + '">' + item.label + '</button>').join("");
     const visible = items.length > 0;
@@ -5378,7 +5722,7 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
       const staff = document.getElementById("adminTabStaff");
       const associate = document.getElementById("adminTabRates");
       const activePanel = tabName === "associate" ? associate : staff;
-      if (activePanel && activePanel.parentNode && activePanel.previousElementSibling !== nav) activePanel.parentNode.insertBefore(nav, activePanel);
+      keepAdminSubnavBelowHeading();
       [staff, associate].forEach(panel => {
         if (!panel) return;
         const active = (panel === staff && tabName === "staff") || (panel === associate && tabName === "associate");
@@ -5394,7 +5738,7 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
       const investment = document.getElementById("adminTabInvestment");
       const showSalaryShell = tabName === "payment" || tabName === "salary";
       const activeFinancePanel = showSalaryShell ? salary : investment;
-      if (activeFinancePanel && activeFinancePanel.parentNode && activeFinancePanel.previousElementSibling !== nav) activeFinancePanel.parentNode.insertBefore(nav, activeFinancePanel);
+      keepAdminSubnavBelowHeading();
       if (salary) { salary.classList.toggle("hidden", !showSalaryShell); salary.style.setProperty("display", showSalaryShell ? "block" : "none", "important"); }
       if (paymentHost) { paymentHost.classList.toggle("hidden", tabName !== "payment"); paymentHost.style.setProperty("display", tabName === "payment" ? "block" : "none", "important"); }
       if (salaryContent) salaryContent.classList.toggle("hidden", tabName !== "salary");
@@ -5406,9 +5750,7 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
       const reportsPanel = document.getElementById("adminTabReports");
       const logPanel = document.getElementById("tabLogs");
       // Keep the shared tab row directly above the active page content.
-      if (reportsPanel && reportsPanel.parentNode && reportsPanel.previousElementSibling !== nav) {
-        reportsPanel.parentNode.insertBefore(nav, reportsPanel);
-      }
+      keepAdminSubnavBelowHeading();
       // Force the complete Reports workspace and its active page visible.
       // The admin shell applies inline display:none while changing sections;
       // clearing only the hidden class on a child is not enough in every path.
@@ -5434,15 +5776,17 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
     }
     const card = document.querySelector("#adminPanelModal>.modal-card");
     if (card) card.scrollTop = 0;
+    scheduleAdminPages();
   }
 
   function switchAdminGroup(groupName) { switchAdminTab(groupName); }
   function switchAdminTab(tabName) {
-    const titles = {viewdesk:"VIEW",management:"MANAGEMENT",finance:"PAYMENT",reports:"REPORT",settings:"SETTING"};
+    const titles = {viewdesk:"VIEW",management:"CONTROL",finance:"PAYMENT",reports:"REPORT",logs:"LOGS",settings:"SETTING"};
     const allowed = ["viewdesk","management","finance","reports","settings"];
     if (!allowed.includes(tabName)) tabName = "viewdesk";
     document.querySelectorAll("#adminPrimaryNav [data-admingroup]").forEach(btn => btn.classList.toggle("active", btn.dataset.admingroup === tabName));
     document.getElementById("adminHomeWelcome")?.classList.add("hidden");
+    document.getElementById("adminNewBackBtn")?.classList.add("hidden");
     document.getElementById("managementChoiceScreen")?.classList.add("hidden");
     const adminSubNav = document.getElementById("adminSubNav");
     if (adminSubNav) {
@@ -5468,6 +5812,7 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
     });
     const adminScrollCard = document.querySelector("#adminPanelModal .modal-card");
     if (adminScrollCard) adminScrollCard.scrollTop = 0;
+    keepAdminSubnavBelowHeading();
     if (tabName === "viewdesk") {
       document.getElementById("adminTabViewDesk")?.classList.remove("hidden"); document.getElementById("adminTabViewDesk")?.style.removeProperty("display"); mountAdminViewDesk();
     } else if (tabName === "management") {
@@ -5496,23 +5841,13 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
         settingsPanel.style.setProperty("display", "block", "important");
         settingsPanel.querySelectorAll("[data-settings-panel]").forEach(panel => panel.classList.add("hidden"));
         settingsPanel.querySelector(".settings-launch-grid")?.classList.remove("hidden");
+        settingsPanel.querySelectorAll("[data-settings-open]").forEach(button => button.classList.remove("hidden"));
       }
       renderAdminCloudSyncStatus();
     }
+    scheduleAdminPages();
   }
-  function showAdminHome() {
-    restoreAdminViewDesk();
-    ["viewdesk","staff","rates","salary","investment","reports","settings"].forEach(name => document.getElementById("adminTab"+name[0].toUpperCase()+name.slice(1))?.classList.add("hidden"));
-    document.getElementById("tabLogs")?.classList.add("hidden");
-    document.querySelectorAll("#adminPrimaryNav [data-admingroup]").forEach(btn => btn.classList.remove("active"));
-    const homeSubNav = document.getElementById("adminSubNav");
-    if (homeSubNav) { homeSubNav.classList.add("hidden"); homeSubNav.style.setProperty("display", "none", "important"); homeSubNav.dataset.group = ""; homeSubNav.innerHTML = ""; }
-    document.getElementById("adminHomeWelcome")?.classList.remove("hidden");
-    document.querySelectorAll("#adminPrimaryNav [data-admingroup]").forEach(btn => btn.setAttribute("aria-current", "false"));
-    const adminScrollCard = document.querySelector("#adminPanelModal .modal-card");
-    if (adminScrollCard) adminScrollCard.scrollTop = 0;
-    const title = document.getElementById("adminSectionTitle"); if (title) title.textContent = "WELCOME";
-  }
+  function showAdminHome() { switchAdminTab("viewdesk"); }
     document.querySelectorAll("#managementChoiceScreen [data-management-choice]").forEach(btn=>{
     btn.addEventListener("click",()=>switchAdminTab(btn.dataset.managementChoice));
   });
@@ -5565,20 +5900,24 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
   async function refreshCloudSharedData(force = false) {
     const profile = getCurrentStaff();
     if (!profile || !sessionStorage.getItem(CLOUD_SESSION_KEY) || cloudSharedRefreshInFlight) return;
-    if (profile.role === "ADMIN" && localStorage.getItem(CLOUD_SYNC_PENDING_KEY) === "1") return;
+    if (localStorage.getItem(CLOUD_SYNC_PENDING_KEY) === "1" || cloudAutoSyncInFlight || !navigator.onLine) return;
 
     const now = Date.now();
-    if (!force && now - cloudSharedLastRefreshAt < 12000) return;
+    if (!force && now - cloudSharedLastRefreshAt < 60000) return;
     cloudSharedRefreshInFlight = true;
     cloudSharedLastRefreshAt = now;
     try {
+      const revision = await getSnapshotRevision();
+      if (snapshotIsCurrent(profile, revision)) return;
       const result = await callCloudApi("load");
       const before = [
         STORAGE_KEYS.STAFF, STORAGE_KEYS.ENTRIES, STORAGE_KEYS.AGENTS,
         STORAGE_KEYS.PAYMENTS, STORAGE_KEYS.SALARY_PAYMENTS, STORAGE_KEYS.ATTENDANCE,
         STORAGE_KEYS.INVESTMENTS, STORAGE_KEYS.WEEKLY_FUND_EVENTS, STORAGE_KEYS.WEEKLY_CLOSINGS
       ].map((key) => localStorage.getItem(key) || "");
+      if (localStorage.getItem(CLOUD_SYNC_PENDING_KEY) === "1" || cloudAutoSyncInFlight || getCurrentStaff()?.id !== profile.id) return;
       const merged = applyCloudData(result.data || {}, profile);
+      rememberVerifiedSnapshot(profile, revision, result.data || {}, merged);
       const after = [
         STORAGE_KEYS.STAFF, STORAGE_KEYS.ENTRIES, STORAGE_KEYS.AGENTS,
         STORAGE_KEYS.PAYMENTS, STORAGE_KEYS.SALARY_PAYMENTS, STORAGE_KEYS.ATTENDANCE,
@@ -5630,14 +5969,36 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
     if (!adminUnlocked || !adminSessionPin || getCurrentStaff()?.role !== "ADMIN") return;
 
     const now = Date.now();
-    if (!force && now - cloudAgentLastRefreshAt < 15000) return;
+    if (!force && now - cloudAgentLastRefreshAt < 60000) return;
 
     cloudAgentRefreshInFlight = true;
     cloudAgentLastRefreshAt = now;
 
     try {
-      const result = await callCloudApi("adminLoad", null, { adminPin: adminSessionPin });
-      const cloudData = result.data || {};
+      // Associate directory is already cached. Avoid full pagination when unchanged.
+      const revision = await getSnapshotRevision();
+      const cachedRevision = localStorage.getItem("as_agent_directory_revision_v1");
+      if (revision && revision === cachedRevision &&
+          localStorage.getItem(CLOUD_SYNC_PENDING_KEY) !== "1" &&
+          !!readJSON(STORAGE_KEYS.AGENTS, null)) return;
+      const agents = {};
+      let after = "";
+      do {
+        const page = await callCloudApi("loadPage", { collection: "agents", after });
+        if (!Array.isArray(page.rows)) throw new Error("Invalid Associate page.");
+        for (const row of page.rows) {
+          const value = { ...row.value };
+          const key = String(value.id || row.id);
+          delete value.id;
+          agents[key] = value;
+        }
+        if (page.next && page.next === after) throw new Error("Associate pagination did not advance.");
+        after = page.next || "";
+      } while (after);
+      if (revision && localStorage.getItem(CLOUD_SYNC_PENDING_KEY) !== "1") {
+        localStorage.setItem("as_agent_directory_revision_v1", revision);
+      }
+      const cloudData = { agents, entries: readJSON(STORAGE_KEYS.ENTRIES, []), payments: readJSON(STORAGE_KEYS.PAYMENTS, []) };
       removeRetiredPlaceholderAssociates();
       const deletedAssociateKeys = new Set(readJSON("as_deleted_associate_keys", []));
       const remoteAgentsRaw = cloudData.agents && typeof cloudData.agents === "object" && !Array.isArray(cloudData.agents)
@@ -5690,7 +6051,8 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
           };
 
       if (JSON.stringify(currentAgents) !== JSON.stringify(mergedAgents) || mergedEntries.length !== localEntries.length || mergedPayments.length !== localPayments.length) {
-        writeJSON(STORAGE_KEYS.AGENTS, mergedAgents);
+        localStorage.removeItem(LOGIN_SNAPSHOT_KEY);
+        localStorage.setItem(STORAGE_KEYS.AGENTS, JSON.stringify(mergedAgents));
         populateAgentDatalist();
         refreshAllViews();
 
@@ -5714,8 +6076,33 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
     const button = document.getElementById("adminSyncDashboardBtn");
     if (!state || !button) return;
     button.classList.remove("hidden");
+    // Explicit admin-only Telegram test; no credentials are exposed to the browser.
+    let telegramTest = document.getElementById("adminTelegramTestBtn");
+    if (!telegramTest) {
+      telegramTest = document.createElement("button");
+      telegramTest.id = "adminTelegramTestBtn";
+      telegramTest.type = "button";
+      telegramTest.className = button.className;
+      telegramTest.textContent = "TEST TELEGRAM";
+      const result = document.createElement("p");
+      result.id = "adminTelegramTestResult";
+      button.insertAdjacentElement("afterend", telegramTest);
+      telegramTest.insertAdjacentElement("afterend", result);
+      telegramTest.addEventListener("click", async () => {
+        telegramTest.disabled = true;
+        result.textContent = "Testing Telegram...";
+        try {
+          const response = await callCloudApi("telegramTest", {});
+          result.textContent = response.message || "Telegram accepted the test message. Check your chat.";
+        } catch (error) {
+          result.textContent = "Telegram test failed: " + String(error.message || error);
+        } finally {
+          telegramTest.disabled = false;
+        }
+      });
+    }
     if (localStorage.getItem(CLOUD_SYNC_PENDING_KEY) === "1") {
-      state.textContent = "Changes are waiting. Press Sync Now to synchronize.";
+      state.textContent = "Saved on this device · Pending Cloud Sync. Keep browser data until Synced.";
       state.classList.add("error-msg");
     } else {
       state.textContent = "Press Sync Now to check and synchronize all data.";
@@ -5746,18 +6133,21 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
     updateCounters();
     populateCustomReportAssociateSelect();
     populateAgentDatalist();
-    renderViewTab();
-    renderPaymentTab();
-    try {
-      renderDashboard();
-    } catch (error) {
-      console.error("Desk dashboard initial render failed:", error);
+    const visible = (id) => !!document.getElementById(id)?.getClientRects().length;
+    if (visible("tabView")) renderViewTab();
+    if (visible("tabPayment")) renderPaymentTab();
+    if (!document.getElementById("tabDashboard")?.classList.contains("hidden")) {
+      try {
+        renderDashboard();
+      } catch (error) {
+        console.error("Desk dashboard initial render failed:", error);
+      }
     }
-    renderSalaryTab();
-    renderDueTab();
-    renderLedgerTab();
-    renderReportsTab();
-    if (typeof renderDailyClosingTab === "function") {
+    if (visible("tabSalary")) renderSalaryTab();
+    if (visible("tabDue")) renderDueTab();
+    if (visible("logsLedgerView")) renderLedgerTab();
+    if (visible("logsReportsView")) renderReportsTab();
+    if (visible("logsDailyView") && typeof renderDailyClosingTab === "function") {
       try { renderDailyClosingTab(); } catch (error) { console.warn("Weekly management refresh skipped:", error); }
     }
   }
@@ -5795,7 +6185,7 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
       updateCounters();
       localStorage.removeItem(CLOUD_SYNC_PENDING_KEY);
       renderAdminCloudSyncStatus();
-      if (!silent) showToast("Data synced with Google Apps Script.");
+      if (!silent) showToast("Data saved to D1 cloud.");
     } catch (error) {
       if (String(error.message || "").toLowerCase().includes("session has expired")) {
         sessionStorage.removeItem(CLOUD_SESSION_KEY);
@@ -6100,7 +6490,7 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
         const importedEntries = Array.isArray(data.entries) ? data.entries : [];
         const importedAssociates = data.agents && typeof data.agents === "object" ? Object.keys(data.agents) : [];
         if (importedEntries.length !== 1293 || importedAssociates.length !== 31) {
-          throw new Error("Import request completed, but cloud verification found " + importedEntries.length + " entries and " + importedAssociates.length + " Associates. Expected 1,293 entries and 31 Associates. Please do not retry until the Apps Script deployment is checked.");
+          throw new Error("Import request completed, but cloud verification found " + importedEntries.length + " entries and " + importedAssociates.length + " Associates. Expected 1,293 entries and 31 Associates. Please check the D1 migration service before retrying.");
         }
         writeJSON(STORAGE_KEYS.STAFF, data.staff || []);
         writeJSON(STORAGE_KEYS.ENTRIES, importedEntries);
@@ -6245,22 +6635,31 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
     // Staff actions are bound first so an unrelated widget error cannot disable them.
     const staffForm = document.getElementById("adminStaffForm");
     if (staffForm) staffForm.addEventListener("submit", handleAdminStaffSubmit);
-    document.getElementById("staffAddTabBtn")?.addEventListener("click", () => switchStaffManagementView("add"));
+    document.getElementById("staffAddTabBtn")?.addEventListener("click", () => {resetStaffForm();switchStaffManagementView("add");});
     document.getElementById("staffManageTabBtn")?.addEventListener("click", () => switchStaffManagementView("manage"));
     document.getElementById("staffAddBackBtn")?.addEventListener("click", () => switchStaffManagementView("home"));
     document.getElementById("staffManageBackBtn")?.addEventListener("click", () => switchStaffManagementView("home"));
     const staffListContainer = document.getElementById("adminStaffList");
     if (staffListContainer) {
-      document.getElementById("adminStaffList").addEventListener("click", (e) => {
-        const target = e.target.closest("[data-edit-staff], [data-toggle-staff], [data-del-staff], [data-restore-staff], [data-permanent-delete-staff]");
+      document.getElementById("adminStaffList").addEventListener("click", async (e) => {
+        const target = e.target.closest("[data-edit-staff], [data-set-staff-pin], [data-toggle-staff], [data-del-staff], [data-restore-staff], [data-permanent-delete-staff]");
         if (!target) return;
         const editId = target.getAttribute("data-edit-staff");
+        const setPinId = target.getAttribute("data-set-staff-pin");
         const toggleId = target.getAttribute("data-toggle-staff");
         const delId = target.getAttribute("data-del-staff");
         const restoreId = target.getAttribute("data-restore-staff");
         const permanentDeleteId = target.getAttribute("data-permanent-delete-staff");
   
-        if (editId) {
+        if (setPinId) {
+          const pin = window.prompt("Set a new 4-digit PIN for this Staff member. Do not share it in chat.");
+          if (pin === null) return;
+          if (!/^[0-9]{4}$/.test(pin)) { showToast("PIN must contain exactly 4 digits.", "error"); return; }
+          try {
+            const result = await callCloudApi("setStaffPin", { staffId: setPinId, pin });
+            showToast(result.message || "Staff PIN updated successfully.");
+          } catch (error) { showToast(error.message || "Could not update Staff PIN.", "error"); }
+        } else if (editId) {
           const staffList = readJSON(STORAGE_KEYS.STAFF, []);
           const s = staffList.find((x) => normalizeKey(x.id) === normalizeKey(editId));
           if (!s) return;
@@ -6281,6 +6680,11 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
           document.getElementById("staffPhotoHint").textContent = s.photo
             ? "Current photo is saved. Choose another image to replace it."
             : "A compressed photo is saved with the staff profile.";
+          document.getElementById("staffBranchFields").classList.remove("hidden");
+          document.getElementById("staffPinFields").classList.remove("hidden");
+          document.getElementById("staffAppPin").value="";
+          document.getElementById("staffAppPin").placeholder="Leave blank to keep current PIN";
+          document.getElementById("staffAppPin").required=false;
           document.getElementById("staffFormHeading").textContent = `Edit Staff (${s.mobileNumber || s.id})`;
           document.getElementById("saveStaffBtn").textContent = "Update Staff";
           document.getElementById("cancelEditStaffBtn").classList.remove("hidden");
@@ -6390,23 +6794,24 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
       }, 500);
     }
 
+    // Keep background checks infrequent; writes still sync immediately.
+    // The shared refresh already includes Associate data, so avoid a second full read.
     window.setInterval(() => {
       if (!document.hidden && sessionStorage.getItem(CLOUD_SESSION_KEY)) {
         refreshCloudSharedData();
-        refreshCloudAgents();
       }
-    }, 15000);
+    }, 300000);
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
-        refreshCloudSharedData(true);
-        refreshCloudAgents(true);
+        refreshCloudSharedData();
+        refreshCloudAgents();
       }
     });
 
     window.addEventListener("focus", () => {
-      refreshCloudSharedData(true);
-      refreshCloudAgents(true);
+      refreshCloudSharedData();
+      refreshCloudAgents();
     });
 
     const agentNameInput = document.getElementById("agentNameInput");
@@ -6467,34 +6872,9 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
     window.visualViewport?.addEventListener("resize", updateKeyboardLayout);
     window.addEventListener("resize", updateKeyboardLayout);
 
-    document.querySelectorAll("[data-login-role]").forEach((card) => {
-      const openRoleLogin = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const role = card.dataset.loginRole;
-        const radio = document.querySelector(`input[name="loginRole"][value="${role}"]`);
-        if (radio) radio.checked = true;
-        const labels = { STAFF: "Staff", ADMIN: "Admin" };
-        const isAdminLogin = role === "ADMIN";
-        document.getElementById("loginPinRow").classList.toggle("hidden", !isAdminLogin);
-        document.getElementById("loginStaffMobileRow").classList.toggle("hidden", isAdminLogin);
-        document.getElementById("loginStaffMobile").required = !isAdminLogin;
-        document.getElementById("loginMobileNumber").placeholder = isAdminLogin ? "Enter Admin mobile number" : "Enter Staff ID";
-        document.getElementById("loginPin").required = isAdminLogin;
-        document.getElementById("loginHeading").textContent = labels[role] + " Login";
-        document.getElementById("loginRoleBadge").textContent = role + " LOGIN";
-        document.getElementById("loginRolePicker").classList.add("hidden");
-        document.getElementById("loginFormPanel").classList.remove("hidden");
-        document.getElementById("loginError").classList.add("hidden");
-        document.getElementById("loginMobileNumber").focus();
-      };
-      card.addEventListener("click", openRoleLogin);
-    });
-    document.getElementById("loginBackToRoles").addEventListener("click", () => {
-      document.getElementById("loginFormPanel").classList.add("hidden");
-      document.getElementById("loginRolePicker").classList.remove("hidden");
-      document.getElementById("loginForm").reset();
-      document.getElementById("loginError").classList.add("hidden");
+    const pinField = document.getElementById("loginPin");
+    pinField?.addEventListener("input", () => {
+      pinField.value = pinField.value.replace(/\\D/g, "").slice(0, 4);
     });
     document.getElementById("loginForm").addEventListener("submit", handleLogin);
     const adminPrimaryNav = document.getElementById("adminPrimaryNav");
@@ -6509,24 +6889,40 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
       const button = event.target.closest("[data-admin-subtab]");
       if (button) switchAdminSubTab(button.dataset.adminSubtab);
     });
+    function openAdminCombinedLog(kind) {
+      const root = document.getElementById("adminTabSettings");
+      const host = document.getElementById("adminSettingsLogsHost");
+      const panel = root?.querySelector('[data-settings-panel="' + kind + '"]');
+      if (!root || !host || !panel) return;
+      root.querySelectorAll("[data-settings-log]").forEach(btn => btn.classList.toggle("active", btn.dataset.settingsLog === kind));
+      host.appendChild(panel);
+      panel.classList.remove("hidden");
+      root.querySelectorAll('[data-settings-panel="login"],[data-settings-panel="audit"]').forEach(other => {
+        if (other !== panel) other.classList.add("hidden");
+      });
+      switchSettingsHistory(kind);
+    }
     document.getElementById("adminTabSettings")?.addEventListener("click", event => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
       const openButton = target.closest("[data-settings-open]");
       const backButton = target.closest("[data-settings-back]");
       const staffButton = target.closest("[data-settings-open-staff-management]");
+      const logButton = target.closest("[data-settings-log]");
       const root = document.getElementById("adminTabSettings");
       const showPanel = (name) => {
         root.querySelectorAll("[data-settings-panel]").forEach(panel => panel.classList.toggle("hidden", panel.dataset.settingsPanel !== name));
         root.querySelector(".settings-launch-grid")?.classList.toggle("hidden", Boolean(name));
       };
       if (backButton) { event.preventDefault(); showPanel(""); return; }
+      if (logButton) { event.preventDefault(); openAdminCombinedLog(logButton.dataset.settingsLog); return; }
       if (staffButton) { event.preventDefault(); switchAdminTab("management"); return; }
       if (openButton) {
         event.preventDefault();
         const name = openButton.dataset.settingsOpen;
-        if (!["backup","cloud","login","audit","performance","health","d1"].includes(name)) return;
+        if (!["backup","cloud","login","audit","performance","health","d1","logs"].includes(name)) return;
         showPanel(name);
+        if (name === "logs") openAdminCombinedLog("login");
         if (name === "backup") refreshAdminBackupStatus();
         if (name === "cloud") renderAdminCloudSyncStatus();
         if (name === "login" || name === "audit") switchSettingsHistory(name);
@@ -6634,7 +7030,10 @@ function associateDiscountPercent(rate){const n=Number(rate);return Number.isFin
     document.getElementById("operatorLogoutAction").addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      openConfirm("Are you sure you want to log out?", handleLogout);
+      const menu = document.getElementById("accountMenu");
+      const opening = menu.classList.contains("hidden");
+      menu.classList.toggle("hidden", !opening);
+      event.currentTarget.setAttribute("aria-expanded", String(opening));
     });
     document.getElementById("accountMenuLogout").addEventListener("click", (event) => {
       event.preventDefault();

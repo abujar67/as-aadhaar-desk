@@ -9,10 +9,68 @@
   <link rel="stylesheet" href="style.css?v=20261219-nav-compact-v2" />
   <link rel="stylesheet" href="ui-refresh.css?v=20261219-period-pages-v2" />
   <link rel="stylesheet" href="crystal.css?v=production-1" />
-  <link rel="stylesheet" href="deep-crystal.css?v=production-1" />
-  <link rel="stylesheet" href="mobile-login-nav.css?v=20261220-1" />
+  <link rel="stylesheet" href="deep-crystal.css?v=desk-roomy-2" />
+  <link rel="stylesheet" href="mobile-login-nav.css?v=verified-login-28" />
+  <style id="exact-brand-logo-style">
+    html body #loginSection img.login-brand-logo {width:108px!important;height:108px!important;padding:0!important;object-fit:contain!important;opacity:1!important;filter:none!important;background:#020617!important;border-radius:17px!important;}
+    html body img:is(.brand-logo,.staff-welcome-logo,.admin-crystal-logo,.admin-home-welcome-logo,.admin-welcome-logo){object-fit:contain!important;opacity:1!important;filter:none!important;padding:0!important;}
+    @media(max-width:480px){html body #loginSection img.login-brand-logo{width:96px!important;height:96px!important;}}
+  </style>
   <script src="vendor/html2canvas.js"></script>
   <script src="vendor/jspdf.umd.min.js"></script>
+<style>
+html body #adminPanelModal#adminPanelModal .modal-header #closeAdminPanelBtn#closeAdminPanelBtn {position:static!important;margin-left:auto!important;flex:0 0 auto!important;width:auto!important;padding:8px 10px!important;color:#b00035!important;font-weight:850!important;font-size:12px!important;border-radius:11px!important}
+html body #adminPanelModal#adminPanelModal .modal-header h3 {min-width:0!important;font-size:clamp(14px,4vw,21px)!important}
+</style>
+<style>
+html body #adminPanelModal#adminPanelModal #adminTabReports > .admin-form-box:first-child,
+html body #adminPanelModal#adminPanelModal #tabLogs > .page-heading,
+html body #adminPanelModal#adminPanelModal #weeklyClosingCapture > .page-heading,
+html body #adminPanelModal#adminPanelModal #tabPayment > .page-heading {display:none!important}
+html body #adminPanelModal#adminPanelModal :is(#tabPayment,#tabLogs,#weeklyClosingCapture,#adminTabReports) {padding:4px!important;margin:0!important;gap:6px!important;min-height:0!important}
+html body #adminPanelModal#adminPanelModal :is(#tabPayment,#tabLogs) .card {padding:8px!important;margin:4px 0!important;gap:6px!important}
+html body #adminPanelModal#adminPanelModal :is(#tabPayment,#tabLogs) .form-group {margin:0!important;gap:3px!important}
+html body #adminPanelModal#adminPanelModal :is(#tabPayment,#tabLogs) :is(input:not([type=hidden]),select) {min-height:36px!important;padding:6px 8px!important}
+html body #adminPanelModal#adminPanelModal :is(#tabPayment,#tabLogs) .btn {min-height:34px!important;padding:6px 8px!important}
+html body #adminPanelModal#adminPanelModal :is(#tabPayment,#tabLogs) :is(.form-title,.weekly-report-heading,h4) {margin:3px 0!important;line-height:1.2!important}
+html body #adminPanelModal#adminPanelModal :is(.weekly-select-grid,.weekly-closing-actions,.payment-action-grid,.payment-section-tabs,.accounting-cards) {gap:6px!important;margin-block:4px!important}
+html body #adminPanelModal#adminPanelModal #tabLogs .page-heading p {display:none!important}
+html body #adminPanelModal#adminPanelModal #tabLogs .weekly-closing-table :is(td,th) {padding:5px 6px!important}
+</style>
+<style>
+html body #adminPanelModal#adminPanelModal .modal-card {row-gap:4px!important}
+html body #adminPanelModal#adminPanelModal .modal-header {margin-bottom:0!important}
+html body #adminPanelModal#adminPanelModal #adminSectionTop {margin-top:0!important;margin-bottom:4px!important}
+html body #adminPanelModal#adminPanelModal .admin-tab-content {margin-top:0!important;padding-top:0!important}
+html body #adminPanelModal#adminPanelModal :is(#adminViewDeskHost,#adminFinancePaymentHost,#adminSubNav,#tabView,#tabPayment,#tabLogs) {margin-top:0!important;padding-top:0!important}
+html body #adminPanelModal#adminPanelModal .admin-tab-content > :first-child {margin-top:0!important}
+
+</style><style id="admin-layout-clean">
+#adminPanelModal>.modal-card{display:flex!important;flex-direction:column!important;justify-content:flex-start!important;align-items:stretch!important;gap:0!important;height:100dvh!important;max-height:100dvh!important;overflow:hidden!important;min-height:0!important}
+#adminPanelModal .modal-header{order:0;flex:0 0 auto}
+#adminPanelModal #adminSectionTop{order:1;flex:0 0 auto;margin:0!important;padding:5px 10px}
+#adminPanelModal #adminNewBackBtn,#adminPanelModal #adminHomeWelcome,#adminPanelModal #managementChoiceScreen{display:none!important}
+#adminPanelModal #adminSubNav{order:2!important;flex:0 0 auto!important;position:static!important;display:flex;flex-wrap:nowrap;gap:4px;overflow-x:auto;overflow-y:hidden;margin:0!important;padding:4px 6px;transform:none!important}
+#adminPanelModal #adminSubNav.hidden{display:none!important}
+#adminPanelModal #adminSubNav .admin-sub-nav-item{flex:1 0 auto;white-space:nowrap;padding:7px 5px;font-size:11px}
+#adminPanelModal .admin-tab-content:not(.hidden){order:3!important;display:block!important;flex:1 1 0!important;min-height:0!important;overflow:hidden!important;position:static!important;transform:none!important;margin:0!important;padding:4px 8px!important;align-self:stretch!important;align-content:start!important;justify-content:flex-start!important}
+#adminPanelModal .admin-tab-content:not(.hidden)>:first-child{margin-top:0!important}
+#adminPanelModal #adminPager{order:4!important;flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;background:#eaf4fc}
+#adminPanelModal #adminPager.hidden{display:none!important}
+#adminPanelModal #adminPager button{border:1px solid #b7d9ee;background:white;color:#185b8e;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700}
+#adminPanelModal #adminPager button:disabled{opacity:.35}
+#adminPanelModal #adminPageCount{font-size:11px}
+#adminPanelModal .admin-page-hidden{display:none!important}
+#adminPanelModal #adminPrimaryNav{order:5!important;display:flex!important;flex-wrap:nowrap!important;position:static!important;flex:0 0 auto!important;gap:3px!important;width:100%;padding:5px 3px;background:rgba(239,248,255,.97);margin:0!important}
+#adminPanelModal #adminPrimaryNav .admin-primary-item{flex:1 1 0!important;min-width:0!important;width:20%!important;padding:7px 1px!important}
+#adminPanelModal #adminPrimaryNav .admin-primary-item strong{font-size:9px!important}
+#adminPanelModal .settings-launch-grid:not(.hidden){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#adminPanelModal .settings-launch-grid .settings-launch-btn{min-width:0;padding:9px 2px;display:flex;justify-content:center;text-align:center}
+#adminPanelModal .settings-launch-grid .settings-launch-btn strong{font-size:10px;overflow-wrap:anywhere}
+#adminPanelModal .settings-launch-grid .settings-launch-btn small,#adminPanelModal .settings-launch-grid .settings-launch-arrow{display:none}
+#adminPanelModal .admin-settings-log-tabs{display:flex;gap:8px}
+#adminPanelModal .admin-settings-log-tabs button{flex:1;min-width:0}
+</style>
 </head>
 <body>
   <div class="app-container">
@@ -20,7 +78,7 @@
     <header class="app-header">
       <div class="brand-wrap">
         <button id="brandAction" class="brand-action" type="button" aria-label="Open Admin">
-          <img id="brandLogo" src="A.S.jpg" alt="AS" class="brand-logo" />
+          <img id="brandLogo" src="as-infotech-logo.png" alt="AS" class="brand-logo" />
         </button>
         <div class="brand-text">
           <h1 id="brandHeading">AS INFOTECH</h1>
@@ -28,15 +86,14 @@
         </div>
       </div>
       <div id="staffProfile" class="staff-profile hidden">
-        <button id="operatorLogoutAction" class="operator-logout-action" type="button" aria-label="Log out" title="Log out">
+        <button id="operatorLogoutAction" class="operator-logout-action" type="button" aria-label="Account options" aria-controls="accountMenu" aria-expanded="false">
           <img id="operatorPhoto" class="operator-photo hidden" alt="" />
           <span id="staffAvatarInitials" class="staff-avatar-initials hidden" aria-hidden="true"></span>
-          <svg class="header-logout-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5.8A1.8 1.8 0 0 0 4 5.8v12.4A1.8 1.8 0 0 0 5.8 20H10M14 8l4 4-4 4M8 12h10" /></svg>
+          <span class="staff-profile-copy"><strong id="operatorName" class="staff-profile-name"></strong><small id="operatorRole" class="staff-profile-role"></small><small class="header-logout-label">Logout</small></span>
         </button>
-        <span class="staff-profile-copy"><strong id="operatorName" class="staff-profile-name"></strong><small id="operatorRole" class="staff-profile-role"></small></span>
         <div id="accountMenu" class="account-menu hidden">
           <div class="account-menu-user"><strong id="accountMenuName"></strong><small id="accountMenuRole"></small></div>
-          <button id="accountMenuLogout" type="button">Log Out</button>
+          <button id="accountMenuLogout" type="button">Logout</button>
         </div>
       </div>
     </header>
@@ -48,56 +105,28 @@
     <section id="loginSection" class="screen-section">
       <div class="card login-card">
         <div class="login-brand">
-          <img src="A.S.jpg" alt="AS Aadhaar Desk Logo" class="login-brand-logo" />
+          <img src="as-infotech-logo.png" alt="AS Aadhaar Desk Logo" class="login-brand-logo" />
           <div class="login-brand-name">AS AADHAAR DESK</div>
           <div class="login-brand-tagline">AADHAAR DATA ENTRY PORTAL</div>
         </div>
-        <div id="loginRolePicker" class="login-role-picker">
-          <div class="login-role-picker-heading">
-            <span class="login-section-kicker">SECURE ACCESS</span>
-            <h2>Choose Your Login</h2>
-            <p>Select your role to continue</p>
-          </div>
-          <div class="login-role-cards" role="group" aria-label="Choose login type">
-            <button type="button" class="login-role-card staff-role-card" data-login-role="STAFF"><span class="login-role-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20v-1.2A5.5 5.5 0 0 1 8 13.3h2a5.5 5.5 0 0 1 5.5 5.5V20M15 14a4.5 4.5 0 0 1 6.5 4v2"/></svg></span><span class="login-role-card-copy"><strong>STAFF</strong><small>Daily data entry &amp; entry management</small></span><span class="login-role-card-arrow" aria-hidden="true">›</span></button>
-            <button type="button" class="login-role-card admin-role-card" data-login-role="ADMIN">
-              <span class="login-role-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20 6v5.2c0 5-3.4 8.5-8 10.3-4.6-1.8-8-5.3-8-10.3V6l8-3.5Z"/><circle cx="12" cy="10" r="2.2"/><path d="M7.8 17.2a4.4 4.4 0 0 1 8.4 0"/></svg></span>
-              <span class="login-role-card-copy"><strong>ADMIN</strong><small>Full administration access</small></span>
-              <span class="login-role-card-arrow" aria-hidden="true">›</span>
-            </button>
-          </div>
-        </div>
-        <div id="loginFormPanel" class="login-form-panel hidden">
+        <div id="loginFormPanel" class="login-form-panel">
           <div class="card-header login-card-heading">
-            <button type="button" id="loginBackToRoles" class="login-back-link"><span aria-hidden="true">←</span> CHANGE LOGIN TYPE</button>
-            <span id="loginRoleBadge" class="login-role-badge">OPERATOR LOGIN</span>
-            <h2 id="loginHeading">Operator Login</h2>
-            <p class="subtitle">Sign in to your account</p>
+            <span class="login-role-badge">SECURE PIN LOGIN</span>
+            <h2 id="loginHeading">Welcome Back</h2>
+            <p class="subtitle">Enter your personal 4-digit PIN</p>
           </div>
           <form id="loginForm" autocomplete="off">
-            <div class="login-role-options" role="group" aria-label="Selected login role">
-              <label class="login-role-option"><input type="radio" name="loginRole" value="STAFF" checked /><span>STAFF</span></label>
-              <label class="login-role-option"><input type="radio" name="loginRole" value="ADMIN" /><span>ADMIN</span></label>
-            </div>
-            <div class="login-field-row">
-              <label for="loginMobileNumber" class="login-field-label" id="loginIdentityIcon" aria-label="Staff ID"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 9h4M7 13h2M15 9h2M14 14l2 2 3-4"></path></svg></label>
-              <input type="text" id="loginMobileNumber" inputmode="text" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="Enter Staff ID (Admin: mobile number)" required />
-            </div>
-            <div class="login-field-row" id="loginStaffMobileRow">
-              <label for="loginStaffMobile" class="login-field-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"></rect><path d="M10 18h4"></path></svg></label>
-              <input type="tel" id="loginStaffMobile" inputmode="tel" autocomplete="tel" placeholder="Enter Staff mobile number" />
-            </div>
             <div class="login-field-row" id="loginPinRow">
-              <label for="loginPin" class="login-field-label">
+              <label for="loginPin" class="login-field-label" aria-label="4-digit PIN">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>
               </label>
-              <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" required />
+              <input type="password" id="loginPin" name="pin" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" placeholder="••••" aria-label="Enter 4-digit PIN" required />
             </div>
-            <div id="loginError" class="error-msg hidden"></div>
-            <button type="submit" id="loginBtn" class="btn btn-primary btn-block">LOGIN TO PORTAL <span aria-hidden="true">→</span></button>
+            <div id="loginError" class="error-msg hidden" role="alert"></div>
+            <button type="submit" id="loginBtn" class="btn btn-primary btn-block">LOGIN <span aria-hidden="true">→</span></button>
           </form>
         </div>
-        <p class="helper-note">Only active staff created by Admin can log in.</p>
+        <p class="helper-note">Admin and Staff: use your unique 4-digit PIN.</p>
         <div class="admin-support-card">
           <div class="admin-support-title"><span class="support-shield" aria-hidden="true">✦</span> ADMIN SUPPORT</div>
           <div class="admin-founder-name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 4 3 5-7 5 7 4-3-2 12H5L3 8Z"></path><path d="M5 17h14M8 20h8"></path></svg><span>Dulcis Puer Rex</span></div>
@@ -138,7 +167,7 @@
       <!-- Staff welcome home shown immediately after a successful staff login -->
       <section id="staffWelcomeScreen" class="staff-welcome-screen hidden" aria-label="Staff welcome">
         <div class="staff-welcome-content">
-          <img src="A.S.jpg" alt="AS Aadhaar Desk Logo" class="staff-welcome-logo" />
+          <img src="as-infotech-logo.png" alt="AS Aadhaar Desk Logo" class="staff-welcome-logo" />
           <div class="staff-welcome-kicker">AS INFOTECH PRESENTS</div>
           <div class="staff-welcome-word">WELCOME</div>
           <h2 id="staffWelcomeName" class="staff-welcome-name">Welcome</h2>
@@ -169,16 +198,6 @@
         <section class="desk-period-report desk-monthly-report hidden" aria-label="Monthly report">
           <div class="desk-section-heading">MONTHLY REPORT</div>
           <div id="deskMonthlyCards" class="desk-daily-grid"></div>
-        </section>
-        <section class="desk-weekly-section hidden" aria-label="Weekly entry summary chart">
-          <div class="desk-section-heading">WEEKLY ENTRY SUMMARY</div>
-          <div class="desk-chart-legend"><span><i class="assoc"></i> Associate</span><span><i class="bank"></i> Bank</span></div>
-          <div id="deskWeeklyChart" class="desk-weekly-chart"></div>
-        </section>
-        <section class="desk-monthly-section hidden" aria-label="Monthly entry summary chart">
-          <div class="desk-section-heading">MONTHLY ENTRY SUMMARY</div>
-          <div class="desk-chart-legend"><span><i class="assoc"></i> Associate</span><span><i class="bank"></i> Bank</span></div>
-          <div id="deskMonthlyEntryChart" class="desk-monthly-chart"></div>
         </section>
         <div id="legacyDashboardData" class="hidden">
         <div class="dashboard-topbar"><span class="dashboard-topbar-icon">▦</span><div><strong>AS AADHAAR DESK</strong><small id="dailySummaryDate">Today overview</small></div></div>
@@ -395,9 +414,9 @@
           </span>
         </div>
         <div id="crystalPaymentTotals" class="crystal-payment-totals"></div><div class="payment-section-tabs" id="paymentSectionTabs" role="tablist" aria-label="Payment sections">
-          <button type="button" class="payment-section-tab active" data-payment-section="entry" role="tab" aria-selected="true">Payment Entry</button>
-          <button type="button" class="payment-section-tab" data-payment-section="due" role="tab" aria-selected="false">Outstanding Due</button>
-          <button type="button" class="payment-section-tab" data-payment-section="paid" role="tab" aria-selected="false">Paid History</button>
+          <button type="button" class="payment-section-tab active" data-payment-section="entry" role="tab" aria-selected="true">Payment</button>
+          <button type="button" class="payment-section-tab" data-payment-section="due" role="tab" aria-selected="false">Dues</button>
+          <button type="button" class="payment-section-tab" data-payment-section="paid" role="tab" aria-selected="false">History</button>
         </div>
         <div id="paymentSectionEntry" class="payment-section-panel">
         <div class="payment-action-grid">
@@ -524,7 +543,7 @@
     </footer>
         <!-- Associate due management -->
     <section id="tabDue" class="tab-panel hidden">
-      <div class="crystal-report-tabs"><button type="button" data-crystal-report="associate" class="active">Associate</button><button type="button" data-crystal-report="ledger">Ledger</button><button type="button" data-crystal-report="entry">Entry Report</button></div>
+      <div class="crystal-report-tabs"><button type="button" data-crystal-report="associate" class="active">Assoc.</button><button type="button" data-crystal-report="ledger">Ledger</button><button type="button" data-crystal-report="entry">Report</button></div>
       <div id="crystalLedger" class="card hidden"><h3>Work Ledger</h3><select id="crystalLedgerAssociate" aria-label="Select Associate"></select><button class="btn btn-primary btn-block" id="crystalLedgerDownload" type="button">Download PDF</button></div>
       <div id="crystalEntryReport" class="card hidden"><h3>Entry Report</h3><select id="crystalReportPeriod"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom</option></select><div id="crystalReportDates" class="form-row-2 hidden"><input id="crystalReportStart" type="date" aria-label="Start date"><input id="crystalReportEnd" type="date" aria-label="End date"></div><button id="crystalReportDownload" class="btn btn-primary btn-block" type="button">Download PDF</button></div>
       <div class="card associate-slip-card custom-report-card">
@@ -565,17 +584,17 @@
   <div id="adminPanelModal" class="modal-overlay hidden">
     <div class="modal-card modal-lg">
       <div class="modal-header">
-        <img class="admin-crystal-logo" src="A.S.jpg" alt="" />
+        <img class="admin-crystal-logo" src="as-infotech-logo.png" alt="" />
         <h3>Admin Panel</h3>
+        <button type="button" id="closeAdminPanelBtn" class="admin-section-close" aria-label="Logout" title="Logout">Logout</button>
       </div>
       <div class="admin-section-top" id="adminSectionTop">
-        <span id="adminSectionTitle">Staff Management</span>
-        <button type="button" id="closeAdminPanelBtn" class="admin-section-close" aria-label="Close Admin Panel" title="Close">Close</button>
+        <button type="button" id="adminNewBackBtn" class="admin-new-back hidden" aria-label="Back to admin main menu">‹ Back</button><span id="adminSectionTitle">Staff Management</span>
       </div>
-      <section id="adminHomeWelcome" class="admin-home-welcome" aria-label="Admin welcome"><div class="admin-home-welcome-card"><img src="A.S.jpg" alt="AS Aadhaar Desk Logo" class="admin-home-welcome-logo"/><div class="admin-home-welcome-kicker">AS INFOTECH PRESENTS</div><h2>WELCOME, ADMIN</h2><div class="admin-home-welcome-brand">AS AADHAAR DESK</div><p>Manage your desk, team, finances and reports from one place.</p><div class="admin-home-welcome-note">Choose a section from the buttons below to continue.</div></div></section>
+      <section id="adminHomeWelcome" class="admin-home-welcome hidden" aria-label="Admin home"></section>
       <div id="managementChoiceScreen" class="management-choice-screen hidden" aria-label="Management options">
         <div class="admin-welcome-content">
-          <img src="A.S.jpg" alt="AS Aadhaar Desk Logo" class="admin-welcome-logo" />
+          <img src="as-infotech-logo.png" alt="AS Aadhaar Desk Logo" class="admin-welcome-logo" />
           <div class="admin-welcome-kicker">AS INFOTECH PRESENTS</div>
           <div class="staff-welcome-word">WELCOME</div>
           <h2 id="adminWelcomeName" class="staff-welcome-name">Dulcis Puer Rex</h2>
@@ -599,7 +618,7 @@
 <button type="button" class="admin-primary-item" data-admingroup="reports"><span class="luxury-nav-icon"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M15 6h25l11 11v41H15Z"/><path d="M40 6v12h11M23 44V34m10 10V27m10 17V21M22 50h22"/></svg></span><strong>REPORT</strong></button>
 <button type="button" class="admin-primary-item" data-admingroup="settings"><span class="luxury-nav-icon"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M27 5h10l2 8 7 3 7-4 7 8-5 7 1 8 6 5-4 10-9-1-6 5-1 8H25l-2-8-7-3-7 4-7-8 5-7-1-8-6-5 4-10 9 1 6-5 1-8Z" transform="translate(7 0) scale(.82)"/><circle cx="32" cy="32" r="10"/></svg></span><strong>SETTING</strong></button>
 </div>
-      <div id="adminSubNav" class="admin-sub-nav hidden" role="tablist" aria-label="Section pages"></div>
+      <div id="adminSubNav" class="admin-sub-nav hidden" role="tablist" aria-label="Section pages"></div><div id="adminPager" class="admin-pager hidden" aria-label="Admin pages"><button type="button" id="adminPagePrev">‹ Previous</button><span id="adminPageCount">1 / 1</span><button type="button" id="adminPageNext">Next ›</button></div>
       <div id="adminTabViewDesk" class="admin-tab-content hidden">
         <div id="adminViewDeskHost" class="admin-view-desk-host"></div>
       </div>
@@ -624,7 +643,7 @@
               <input type="tel" id="staffMobileNumberInput" inputmode="tel" placeholder="Unique login mobile number" required />
             </div>
           </div>
-          <div class="form-row-2">
+          <div class="form-row-2" id="staffBranchFields">
             <div class="form-group">
               <label for="staffBankNameInput">Bank Name *</label>
               <input type="text" id="staffBankNameInput" placeholder="Enter bank name" required />
@@ -635,18 +654,19 @@
             </div>
           </div>
           <input type="hidden" id="staffRoleSelect" value="STAFF" />
+          <div class="form-group" id="staffPinFields"><label for="staffAppPin">App PIN *</label><input id="staffAppPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="new-password" required /></div>
           <div class="form-group">
-            <label for="staffSalaryRateInput">Daily Salary (₹/day) *</label>
+            <label for="staffSalaryRateInput">Salary / Day (₹) *</label>
             <input type="number" id="staffSalaryRateInput" min="0" step="0.01" placeholder="Daily salary rate" required />
           </div>
-          <div class="form-group">
+          <div class="form-group hidden">
             <label for="staffStatusSelect">Status</label>
             <select id="staffStatusSelect">
               <option value="Active">Active</option>
               <option value="Inactive">Inactive</option>
             </select>
           </div>
-          <div class="form-group">
+          <div class="form-group hidden">
             <label for="staffPhotoInput">Staff Photo <span class="hint">(optional)</span></label>
             <input type="file" id="staffPhotoInput" accept="image/*" />
             <input type="hidden" id="staffPhotoData" />
@@ -826,15 +846,8 @@
 <div id="adminTabSettings" class="admin-tab-content hidden">
   <section class="settings-control-center">
     <header class="settings-control-header"><span class="settings-control-kicker">ADMIN CONTROL CENTER</span><h3>SETTINGS</h3><p>Backup, cloud synchronization, login and record history, performance and system health.</p></header>
-    <div class="settings-launch-grid" role="group" aria-label="Settings options">
-      <button type="button" class="settings-launch-btn" data-settings-open="backup"><span class="settings-launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8m-8 4h8m-8 4h5"/></svg></span><span><strong>Backup &amp; Restore</strong><small>Drive backup and local JSON backup</small></span><span class="settings-launch-arrow">›</span></button>
-      <button type="button" class="settings-launch-btn" data-settings-open="cloud"><span class="settings-launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5a6 6 0 0 0-11.5 1.8A4 4 0 0 0 7 17h3m2-3 2.5 2.5L17 14m-2.5 2.5V10"/></svg></span><span><strong>Cloud Sync</strong><small>Check sync status and sync now</small></span><span class="settings-launch-arrow">›</span></button>
-      <button type="button" class="settings-launch-btn" data-settings-open="login"><span class="settings-launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg></span><span><strong>Login Activity</strong><small>Successful and failed login attempts</small></span><span class="settings-launch-arrow">›</span></button>
-      <button type="button" class="settings-launch-btn" data-settings-open="performance"><span class="settings-launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg></span><span><strong>Performance Monitor</strong><small>Page speed and cloud API timing</small></span><span class="settings-launch-arrow">›</span></button>
-      <button type="button" class="settings-launch-btn" data-settings-open="health"><span class="settings-launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-3Z"/><path d="m8 12 2.5 2.5L16 9"/></svg></span><span><strong>System Health Report</strong><small>Run app, internet, cloud and browser checks</small></span><span class="settings-launch-arrow">›</span></button>
-      <button type="button" class="settings-launch-btn" data-settings-open="d1"><span class="settings-launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-3Z"/><path d="m8 12 2.5 2.5L16 9"/></svg></span><span><strong>D1 Readiness Check</strong><small>Read-only data parity and safety verification</small></span><span class="settings-launch-arrow">›</span></button>
-      <button type="button" class="settings-launch-btn" data-settings-open="audit"><span class="settings-launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h5m-1-8-2 2-1-1"/></svg></span><span><strong>Edit/Delete History</strong><small>Server-recorded record changes</small></span><span class="settings-launch-arrow">›</span></button>
-    </div>
+    <div class="settings-launch-grid" role="group" aria-label="Settings options"><button type="button" class="settings-launch-btn" data-settings-open="cloud"><span><strong>Cloud Sync</strong><small>Sync status and D1 database checks</small></span><span class="settings-launch-arrow">›</span></button><button type="button" class="settings-launch-btn" data-settings-open="backup"><span><strong>Backup</strong><small>Backup and restore</small></span><span class="settings-launch-arrow">›</span></button><button type="button" class="settings-launch-btn" data-settings-open="logs"><span><strong>LOGS</strong><small>Login activity and edit/delete history</small></span><span class="settings-launch-arrow">›</span></button><button type="button" class="settings-launch-btn" data-settings-open="health"><span><strong>Health</strong><small>System health and performance</small></span><span class="settings-launch-arrow">›</span></button></div>
+    <section class="settings-detail-panel hidden" data-settings-panel="logs"><h4>LOGS</h4><div class="admin-settings-log-tabs"><button type="button" class="settings-launch-btn" data-settings-log="login">Login Activity</button><button type="button" class="settings-launch-btn" data-settings-log="audit">Edit / Delete History</button></div><div id="adminSettingsLogsHost"></div></section>
     <section class="settings-detail-panel hidden" data-settings-panel="backup"><button type="button" class="settings-back-btn" data-settings-back>← Back to Settings</button><h4>Backup &amp; Restore</h4><p class="hint">Create a server-side Google Drive backup or download/restore a local JSON backup. Restore replaces current local app data, so confirm carefully.</p><div class="admin-form-box"><h5>Google Drive Backup</h5><div id="adminBackupStatus" class="admin-sync-state" role="status" aria-live="polite">Checking backup status…</div><div class="form-actions-row"><button type="button" id="refreshBackupStatusBtn" class="btn btn-outline btn-sm">Refresh Status</button><button type="button" id="runBackupNowBtn" class="btn btn-primary btn-sm">Backup Now</button></div></div><div class="admin-form-box"><h5>Local JSON Backup</h5><div class="form-actions-row"><button type="button" id="backupJsonBtn" class="btn btn-outline btn-sm">Download JSON Backup</button><label class="btn btn-outline btn-sm" for="restoreJsonInput">Restore JSON</label><input type="file" id="restoreJsonInput" accept="application/json,.json" class="hidden" /></div></div><div class="admin-form-box"><h5>Suri Branch Historical Data Import</h5><p class="hint">Admin only. Select the verified SURI_1293_ASSOCIATE_NAMES_MERGED.json file. This replaces current test data after creating a fresh Drive backup. Admin login credentials are not changed.</p><input type="file" id="suriImportJsonInput" accept="application/json,.json" /><div id="suriImportPreview" class="admin-sync-state" role="status" aria-live="polite">No dataset selected.</div><button type="button" id="suriImportStartBtn" class="btn btn-primary btn-sm" disabled>Validate &amp; Import 1,293 Entries</button></div></section>
     <section class="settings-detail-panel hidden" data-settings-panel="d1"><button type="button" class="settings-back-btn" data-settings-back>← Back to Settings</button><h4>D1 Readiness Check</h4><p class="hint">Admin-only, read-only verification. Checks all collection counts, preservation of 1,322 entries, and sensitive-field exclusions. Does not change Google Sheets or D1 and does not enable D1 Primary.</p><div class="admin-form-box"><div class="form-actions-row"><button type="button" id="runD1ReadinessBtn" class="btn btn-primary btn-sm">Run D1 Readiness Check</button></div><div id="d1ReadinessResult" class="admin-sync-state" role="status" aria-live="polite">Not run yet.</div></div></section>
     <section class="settings-detail-panel hidden" data-settings-panel="cloud"><button type="button" class="settings-back-btn" data-settings-back>← Back to Settings</button><h4>Cloud Sync</h4><div class="cloud-sync-action-area"><button type="button" id="adminSyncDashboardBtn" class="btn btn-block cloud-sync-now-btn">Sync Now</button></div><div id="adminCloudSyncState" class="admin-sync-state" role="status" aria-live="polite">Press Sync Now to check and synchronize all data.</div><div id="adminSyncDashboardStatus" class="cloud-sync-result" role="status" aria-live="polite"></div></section>
@@ -887,10 +900,12 @@
   </div>
 
   
-<script src="script.js?v=crystal-production-20261220-1"></script>
+
+<script src="script.js?v=verified-login-28"></script>
+<script src="entry-scroll-fit.js?v=3"></script>
 <script>
 if ('serviceWorker' in navigator) window.addEventListener('load', () => {
-  navigator.serviceWorker.register('./sw.js?v=mobile-login-nav-1').catch(error => console.warn('Offline cache registration failed:', error.message));
+  navigator.serviceWorker.register('./sw.js?v=verified-login-28').catch(error => console.warn('Offline cache registration failed:', error.message));
 });
 </script>
 </body>

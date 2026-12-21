@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Master Import Preflight</title>
+  <style>
+    body { background: #111; color: #eee; font: 16px system-ui; max-width: 480px; margin: 50px auto; padding: 20px; }
+    input, button { box-sizing: border-box; width: 100%; padding: 14px; margin: 8px 0; border-radius: 8px; }
+    button { background: #d5b46a; color: #111; border: 0; font-weight: 600; cursor: pointer; }
+    button.import-btn { background: #22c55e; color: #052e16; }
+    button.verify-btn { background: #64748b; color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    pre { white-space: pre-wrap; background: #1e1e1e; padding: 12px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Master Import</h1>
+  <p>Admin PIN দিয়ে Google Sheet থেকে Preview, Import ও D1 Verify করুন।</p>
+  <form id="f">
+    <label for="pin">Admin PIN</label>
+    <input id="pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required>
+    <button type="submit" data-action="preview">Preview master sheet</button>
+    <button type="button" class="import-btn" onclick="runAction('import')">Import Now</button>
+    <button type="button" class="verify-btn" onclick="runAction('verify')">Verify D1</button>
+  </form>
+  <pre id="out" role="status"></pre>
+  <script>
+    const f = document.getElementById('f'),
+          pin = document.getElementById('pin'),
+          out = document.getElementById('out');
+
+    async function post(url, body, token) {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: 'Bearer ' + token } : {})
+        },
+        body: JSON.stringify(body)
+      });
+      return r.json();
+    }
+
+    async function runAction(action) {
+      if (!pin.value || pin.value.length !== 4) {
+        out.textContent = 'আগে 4-digit Admin PIN দিন।';
+        return;
+      }
+      if (action === 'import' && !confirm('Google Sheet থেকে সব ডেটা D1-এ Import করতে চান?')) {
+        return;
+      }
+      let token;
+      const buttons = f.querySelectorAll('button');
+      buttons.forEach(b => b.disabled = true);
+      out.textContent = `Running ${action}...`;
+      try {
+        const a = await post('/api/auth', { action: 'login', pin: pin.value });
+        pin.value = '';
+        if (!a.success) throw Error('Login failed');
+        token = a.sessionToken || a.token;
+        if (!token) throw Error('Session unavailable');
+        if(action === 'import'){
+          let offset=0, imported=0, skipped=0;
+          while(offset<1359){
+            const b=await post('/api/master-import',{action,offset},token);
+            if(!b.ok){out.textContent=JSON.stringify({completedRows:offset,imported,skipped,...b},null,2);return;}
+            if(b.offset!==offset||b.nextOffset!==Math.min(offset+50,1359))throw Error('Unexpected batch response at '+offset);
+            imported+=b.importedCount;skipped+=b.skippedDuplicates;offset=b.nextOffset;
+            out.textContent='Processed '+offset+' / 1359; inserted '+imported+'; existing '+skipped;
+          }
+          const verification=await post('/api/master-import',{action:'verify'},token);
+          out.textContent=JSON.stringify({processed:offset,imported,skipped,verification},null,2);
+        }else{
+          const b=await post('/api/master-import',{action},token);
+          out.textContent=JSON.stringify(b,null,2);
+        }
+      } catch (e) {
+        out.textContent = e.message;
+      } finally {
+        pin.value = '';
+        if (token) try { await post('/api/auth', { action: 'logout' }, token); } catch {}
+        buttons.forEach(b => b.disabled = false);
+      }
+    }
+
+    f.onsubmit = e => {
+      e.preventDefault();
+      runAction('preview');
+    };
+  </script>
+</body>
+</html>

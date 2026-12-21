@@ -14862,3 +14862,91 @@ html body #loginSection .admin-whatsapp-link{
     height:23px !important;
   }
 }
+
+/* ADMIN SHELL: single canonical layout, content directly beneath submenus. */
+html body #adminPanelModal>.modal-card.modal-lg{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ grid-template-rows:auto auto auto minmax(0,1fr) auto auto!important;
+ align-content:start!important;justify-content:stretch!important;
+ gap:0!important;padding:0!important;margin:0!important;
+ height:100dvh!important;max-height:100dvh!important;
+ overflow:hidden!important;
+}
+html body #adminPanelModal>.modal-card>.modal-header{grid-row:1!important;min-height:0!important;margin:0!important}
+html body #adminPanelModal #adminSectionTop{grid-row:2!important;margin:0!important;min-height:0!important}
+html body #adminPanelModal #adminSubNav:not(.hidden){
+ grid-row:3!important;grid-column:1!important;
+ position:static!important;align-self:start!important;
+ margin:0!important;padding:5px 6px!important;
+ transform:none!important;min-height:0!important;
+ display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;
+}
+html body #adminPanelModal .admin-tab-content:not(.hidden){
+ grid-row:4!important;grid-column:1!important;
+ display:block!important;align-self:start!important;
+ justify-self:stretch!important;align-content:start!important;
+ position:relative!important;top:0!important;bottom:auto!important;
+ margin:0!important;padding:4px 8px!important;
+ transform:none!important;min-height:0!important;
+ height:100%!important;max-height:100%!important;
+ overflow:hidden!important;
+}
+html body #adminPanelModal #adminPager:not(.hidden){grid-row:5!important;grid-column:1!important;margin:0!important}
+html body #adminPanelModal #adminPrimaryNav{grid-row:6!important;grid-column:1!important;position:static!important;bottom:auto!important;margin:0!important}
+html body #adminPanelModal .admin-tab-content:not(.hidden)>:first-child{margin-top:0!important}
+
+/* Fix legacy ID-specific grid-row:auto overrides that displaced admin content. */
+html body #adminPanelModal>.modal-card>#adminTabStaff:not(.hidden),
+html body #adminPanelModal>.modal-card>#adminTabRates:not(.hidden),
+html body #adminPanelModal>.modal-card>#adminTabSalary:not(.hidden),
+html body #adminPanelModal>.modal-card>#adminTabInvestment:not(.hidden),
+html body #adminPanelModal>.modal-card>#adminTabReports:not(.hidden),
+html body #adminPanelModal>.modal-card>#adminTabSettings:not(.hidden),
+html body #adminPanelModal>.modal-card>#adminTabViewDesk:not(.hidden){
+ grid-row:4!important;grid-column:1!important;
+ align-self:start!important;justify-self:stretch!important;
+ margin-block:0!important;min-height:0!important;
+ padding-top:4px!important;
+}
+html body #adminPanelModal>.modal-card>.admin-tab-content.hidden{display:none!important}
+
+/* Admin only: no vertical swipe; long sections use Previous / Next. */
+html body #adminPanelModal,
+html body #adminPanelModal>.modal-card,
+html body #adminPanelModal>.modal-card>.admin-tab-content:not(.hidden),
+html body #adminPanelModal>.modal-card>.admin-tab-content:not(.hidden) .tab-panel,
+html body #adminPanelModal>.modal-card>.admin-tab-content:not(.hidden) .settings-control-center{
+ overflow-y:hidden!important;overscroll-behavior-y:none!important;
+}
+html body #adminPanelModal #adminPager:not(.hidden){display:flex!important;z-index:3!important}
+html body #adminPanelModal #adminPagePrev,
+html body #adminPanelModal #adminPageNext{min-height:36px!important;touch-action:manipulation}
+
+/* Center-screen save feedback: green for saved locally, red for failures. */
+#toast.toast {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: min(90vw, 420px);
+  box-sizing: border-box;
+  padding: 15px 22px;
+  border-radius: 14px;
+  background: rgba(12, 16, 23, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 1rem;
+  font-weight: 750;
+  line-height: 1.4;
+  z-index: 99999;
+  box-shadow: 0 12px 36px rgba(0,0,0,.4);
+  animation: save-toast-appear .2s ease-out both;
+}
+#toast.toast-success { color: #4ade80; border: 1px solid rgba(74,222,128,.6); }
+#toast.toast-error { color: #fb7185; border: 1px solid rgba(251,113,133,.65); }
+@keyframes save-toast-appear {
+  from { opacity: 0; transform: translate(-50%, -43%) scale(.96); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { #toast.toast { animation: none; } }

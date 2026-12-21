@@ -184,3 +184,61 @@ html body #bottomNav#bottomNav .nav-item.active .nav-label{color:#fff!important;
 html body #mainApp#mainApp :is(.empty-state,.expense-amount-row,.expense-total-row,.expense-input-wrap,.payment-field-wrap,.payment-inline-form,.payment-inline-associate,.view-search-input-wrap,.view-search-panel,.associate-ledger-panel,.associate-ledger-picker,.salary-slip){
  background:var(--dc-surface)!important;border:1px solid var(--dc-line)!important;color:var(--dc-ink)!important;box-shadow:var(--dc-depth)!important;border-radius:13px!important;
 }
+
+/* Desk-only compact grid: ten cards, five rows, no general charts. */
+html body #mainApp#mainApp #tabDashboard#tabDashboard .desk-daily-grid{
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:minmax(0,auto)!important;gap:6px!important;padding:3px 0!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard .crystal-kpi{
+ min-height:48px!important;padding:5px 7px!important;gap:6px!important;border-radius:13px!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard .crystal-kpi-icon{
+ flex:0 0 29px!important;width:29px!important;height:30px!important;border-radius:9px!important;margin:0!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard .crystal-kpi-icon svg{width:19px!important;height:19px!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard .crystal-kpi-copy{gap:2px!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard .crystal-kpi-copy span{font-size:10px!important;line-height:1.1!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard .crystal-kpi-copy strong{font-size:15px!important;line-height:1.12!important;word-break:normal!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report,.desk-daily-bgl-section){
+ padding:5px 6px!important;margin:0!important;min-height:0!important;height:auto!important;max-height:none!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report,.desk-daily-bgl-section).hidden{display:none!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard .desk-section-heading{margin:0 0 4px!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard .desk-period-tab{padding:6px 2px!important;min-height:30px!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard .desk-date-toolbar{padding:4px!important;margin:0 0 5px!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard .desk-bgl-combined-scroll svg{display:block!important;width:100%!important;max-height:220px!important}
+@media(max-width:700px){
+ html body #mainApp#mainApp #tabDashboard#tabDashboard .crystal-kpi{min-height:clamp(42px,calc((100dvh - 320px)/5),58px)!important}
+ html body #mainApp#mainApp #tabDashboard#tabDashboard .desk-daily-grid{gap:5px!important}
+}
+
+/* Restore the generous original Weekly crystal look on normal phones.
+   Keep smaller viewports adaptive so the five rows still fit above navigation. */
+html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi{
+ min-height:72px!important;padding:10px 7px!important;gap:8px!important;border-radius:16px!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi-icon{
+ flex:0 0 36px!important;width:36px!important;height:39px!important;border-radius:12px!important;
+}
+html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi-icon svg{width:23px!important;height:23px!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi-copy{gap:5px!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi-copy span{font-size:11px!important;line-height:1.2!important}
+html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi-copy strong{font-size:17px!important;line-height:1.1!important}
+@media(max-width:700px){
+ html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi{
+  min-height:clamp(42px,calc((100dvh - 330px)/5),100px)!important;
+ }
+}
+@media(max-width:700px) and (min-height:700px){
+ html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .desk-daily-grid{gap:10px!important}
+}
+@media(max-width:700px) and (max-height:699px){
+ html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi{padding:5px 7px!important;gap:6px!important;border-radius:13px!important}
+ html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi-icon{flex:0 0 29px!important;width:29px!important;height:30px!important;border-radius:9px!important}
+ html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi-icon svg{width:19px!important;height:19px!important}
+ html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi-copy{gap:2px!important}
+ html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi-copy span{font-size:10px!important;line-height:1.1!important}
+ html body #mainApp#mainApp #tabDashboard#tabDashboard :is(.desk-daily-report,.desk-weekly-report,.desk-monthly-report) .crystal-kpi-copy strong{font-size:15px!important;line-height:1.12!important}
+}
+/* Lock only the Entry page when all visible controls fit above the navigation. */
+html.entry-screen-fits, html.entry-screen-fits body { overflow-y: hidden !important; }
