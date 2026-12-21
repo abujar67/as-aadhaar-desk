@@ -4044,6 +4044,27 @@ function handleAgentEntrySubmit(e) {
     await exportCanvas(canvas, "Associate_Summary_" + safeName + "_" + period + ".png", "png");
   }
   // ---------- Payment Tab Logic ----------
+  // Payment opening balance starts on 21 Dec 2026. Historical records remain untouched.
+  function getPaymentStatsMap() {
+    const cutoff = "2026-12-21";
+    const stats = getAgentStatsMap();
+    const payments = readJSON(STORAGE_KEYS.PAYMENTS, []);
+    const dateOf = (record) => String(record.dateKey || record.date || record.timestamp || "").slice(0, 10);
+    Object.values(stats).forEach((associate) => {
+      const current = (associate.entries || []).filter((entry) => dateOf(entry) >= cutoff);
+      associate.totalEntries = current.length;
+      associate.rejectedCount = current.filter((entry) => ["rejected", "reject"].includes(String(entry.status || "").toLowerCase())).length;
+      associate.legacyCount = current.filter((entry) => isLegacyAssociateEntry(entry)).length;
+      associate.validCount = current.filter((entry) => !["rejected", "reject"].includes(String(entry.status || "").toLowerCase()) && !isLegacyAssociateEntry(entry)).length;
+      associate.totalAmount = associate.validCount * associate.rate;
+      const matchingPayments = payments.filter((p) => dateOf(p) >= cutoff && normalizeKey(p.agentKey || p.agentName) === normalizeKey(associate.key));
+      associate.paidAmount = matchingPayments.filter((p) => p.type !== "waiver").reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      associate.waivedAmount = matchingPayments.filter((p) => p.type === "waiver").reduce((sum, p) => sum + (Number(p.waivedAmount) || 0), 0);
+      associate.dueAmount = Math.max(0, associate.totalAmount - associate.paidAmount - associate.waivedAmount);
+    });
+    return stats;
+  }
+
   function renderPaymentSnapshot() {
     const key = document.getElementById("payAgentSelect").value;
     const box = document.getElementById("payAgentSnapshot");
@@ -4054,7 +4075,7 @@ function handleAgentEntrySubmit(e) {
       if (waiveAction) waiveAction.innerHTML = "";
       return;
     }
-    const statsMap = getAgentStatsMap();
+    const statsMap = getPaymentStatsMap();
     const s = statsMap[key];
     if (!s) {
       box.classList.add("hidden");
@@ -4079,7 +4100,7 @@ function handleAgentEntrySubmit(e) {
   }
 
   function renderPaymentTab() {
-    const statsMap = getAgentStatsMap();
+    const statsMap = getPaymentStatsMap();
     // Payment UI must list only currently registered Associates. Historical
     // entries/payments for deleted test Associates remain stored for audit,
     // but their names are hidden from active Payment selections and summaries.
@@ -4145,7 +4166,7 @@ function handleAgentEntrySubmit(e) {
     }
 
     const payments = readJSON(STORAGE_KEYS.PAYMENTS, [])
-      .filter((payment) => registeredAssociateKeys.has(normalizeKey(payment.agentName)));
+      .filter((payment) => String(payment.dateKey || payment.timestamp || "").slice(0, 10) >= "2026-12-21" && registeredAssociateKeys.has(normalizeKey(payment.agentName)));
     const historyEl = document.getElementById("paymentHistoryList");
     if (payments.length === 0) {
       historyEl.innerHTML = `<div class="empty-state">No payments recorded yet.</div>`;
