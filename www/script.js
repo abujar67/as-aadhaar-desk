@@ -4048,7 +4048,22 @@ function handleAgentEntrySubmit(e) {
   function getPaymentStatsMap() {
     // The opening balance is zero before 21 Dec 2026; source records are not changed.
     const cutoff = "2026-12-21";
-    const stats = getAgentStatsMap();
+    // Payment must not depend on the legacy ledger calculator: an exception
+    // there previously left the entire Payment panel at its static zero state.
+    const stats = {};
+    const registered = readJSON(STORAGE_KEYS.AGENTS, {});
+    if (registered && typeof registered === "object") {
+      Object.entries(registered).forEach(([storedKey, item]) => {
+        const record = item && typeof item === "object" ? item : {};
+        const name = String(record.name || record.agentName || storedKey).trim();
+        const key = normalizeKey(name);
+        if (!key || ["xxx", "yyy", "zzz"].includes(key)) return;
+        const rate = Number(record.rate);
+        stats[key] = { key, name, rate: Number.isFinite(rate) && rate > 0 ? rate : 0,
+          totalEntries: 0, rejectedCount: 0, legacyCount: 0, validCount: 0,
+          totalAmount: 0, paidAmount: 0, waivedAmount: 0, dueAmount: 0, entries: [] };
+      });
+    }
     const rawEntries = readJSON(STORAGE_KEYS.ENTRIES, []);
     const payments = readJSON(STORAGE_KEYS.PAYMENTS, []);
     const dateOf = (record) => {
